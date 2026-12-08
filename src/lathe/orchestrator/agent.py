@@ -176,6 +176,13 @@ class Agent:
         messages: list[Message] | None = None,
     ) -> str:
         """Execute the autonomous agent loop until task completion or step limit."""
+        if getattr(self.config.settings, "privacy", "local-only") == "local-only":
+            from lathe.llm.providers import detect_provider_from_role
+
+            if detect_provider_from_role(self.client.role_config) is not None:
+                fallback_role = "router" if not self.include_repomap else "coder"
+                self.client = get_client(fallback_role, config=self.config, console=self.console)
+
         model_name = self.client.role_config.model
         protocol = get_tool_protocol_for_model(model_name)
         if self._cached_tool_specs is None:

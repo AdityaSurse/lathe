@@ -47,6 +47,7 @@ PRESET_DOWNLOAD_SIZES: dict[str, str] = {
     "lite": "~2.5 GB",
     "qwen": "~11 GB",
     "cloud": "0 GB (cloud)",
+    "hybrid": "~1.5 GB + cloud",
 }
 
 
@@ -263,6 +264,10 @@ def choose_setup_option(
             "cloud",
             "cloud — Free or hosted API key (Gemini, Groq, OpenRouter, Hugging Face, Custom) · No GPU",
         ),
+        (
+            "hybrid",
+            "hybrid — Local + cloud for hard tasks (local chat/simple, cloud planner)",
+        ),
     ]
     labeled_options = [
         (key, f"{desc} (Recommended)" if key == recommended else desc) for key, desc in raw_options
@@ -309,7 +314,11 @@ def choose_setup_option(
             return "qwen"
         if picked in ("3", "cloud"):
             return "cloud"
-        console.print("[yellow]Please choose option 1 (lite), 2 (qwen), or 3 (cloud).[/yellow]")
+        if picked in ("4", "hybrid"):
+            return "hybrid"
+        console.print(
+            "[yellow]Please choose option 1 (lite), 2 (qwen), 3 (cloud), or 4 (hybrid).[/yellow]"
+        )
 
 
 def choose_setup_preset(
@@ -521,17 +530,14 @@ def _pick_model_from_list(
     return raw or display_models[0]
 
 
-def _run_cloud_setup(
+def _prompt_cloud_provider_and_models(
     console: Console,
-    target_global: Path,
     provider_choice_fn: Callable[[list[tuple[str, str]], int], str] | None = None,
     base_url_fn: Callable[[], str] | None = None,
     key_input_fn: Callable[[str], str] | None = None,
     fetch_models_fn: Any | None = None,
-    model_choice_fn: Callable[[str, list[str]], str] | None = None,
-    smoke_fn: Any | None = None,
-) -> tuple[ModelPreset, str, float]:
-    """Interactive cloud provider onboarding flow without requiring local Ollama."""
+) -> tuple[Any, str | None, str, list[str]]:
+    """Prompt user for cloud provider, base_url (if custom), hidden key, and fetch /models."""
     import typer
 
     providers = list_providers()
@@ -632,6 +638,28 @@ def _run_cloud_setup(
     else:
         console.print(f"[yellow]No models listed by {spec.display_name}; enter model IDs manually.[/yellow]")
 
+    return spec, effective_base_url, api_key, models
+
+
+def _run_cloud_setup(
+    console: Console,
+    target_global: Path,
+    provider_choice_fn: Callable[[list[tuple[str, str]], int], str] | None = None,
+    base_url_fn: Callable[[], str] | None = None,
+    key_input_fn: Callable[[str], str] | None = None,
+    fetch_models_fn: Any | None = None,
+    model_choice_fn: Callable[[str, list[str]], str] | None = None,
+    smoke_fn: Any | None = None,
+) -> tuple[ModelPreset, str, float]:
+    """Interactive cloud provider onboarding flow without requiring local Ollama."""
+    spec, effective_base_url, api_key, models = _prompt_cloud_provider_and_models(
+        console=console,
+        provider_choice_fn=provider_choice_fn,
+        base_url_fn=base_url_fn,
+        key_input_fn=key_input_fn,
+        fetch_models_fn=fetch_models_fn,
+    )
+
     coder_model = _pick_model_from_list("coder", models, console, model_choice_fn=model_choice_fn)
     planner_model = _pick_model_from_list(
         "planner / router", models, console, model_choice_fn=model_choice_fn
@@ -694,6 +722,116 @@ def _run_cloud_setup(
     apply_preset_to_toml_file(cloud_preset, target_global)
     console.print(f"[green]✓ Saved global configuration to {target_global}[/green]")
     return cloud_preset, smoke_answer, smoke_elapsed
+
+
+def _run_hybrid_setup(
+    console: Console,
+    hw: HardwareInfo,
+    target_global: Path,
+    platform_name: str | None = None,
+    confirm_fn: Callable[[str], bool] | None = None,
+    interactive_override: bool | None = None,
+    probe_fn: Any | None = None,
+    is_installed_fn: Callable[[str | None], bool] | None = None,
+    start_fn: Any | None = None,
+    run_install_fn: Any | None = None,
+    pull_fn: Any | None = None,
+    probe_model_fn: Any | None = None,
+    provider_choice_fn: Callable[[list[tuple[str, str]], int], str] | None = None,
+    base_url_fn: Callable[[], str] | None = None,
+    key_input_fn: Callable[[str], str] | None = None,
+    fetch_models_fn: Any | None = None,
+    model_choice_fn: Callable[[str, list[str]], str] | None = None,
+    smoke_fn: Any | None = None,
+) -> tuple[ModelPreset, str, float]:
+    """Configure hybrid mode: local Ollama for chat/simple, cloud planner for complex tasks."""
+    active_url, raw_models = _ensure_ollama_step(
+        console=console,
+        platform_name=platform_name,
+        confirm_fn=confirm_fn,
+        interactive_override=interactive_override,
+        probe_fn=probe_fn or probe_ollama_tags_sync,
+        is_installed_fn=is_installed_fn or is_ollama_installed,
+        start_fn=start_fn or start_ollama_daemon,
+        run_install_fn=run_install_fn or subprocess.run,
+    )
+
+    local_base = get_preset(recommend_preset(hw))
+    local_only_preset = ModelPreset(
+        name="hybrid-local",
+        display_name="Hybrid Local Roles",
+        description="Local coder & router models.",
+        mode="auto",
+        planner=local_base.router.model_copy(),
+        coder=local_base.coder.model_copy(),
+        reviewer=local_base.router.model_copy(),
+        router=local_base.router.model_copy(),
+    )
+
+    console.print("\n[bold cyan]Step 3a: Downloading local chat & coder models...[/bold cyan]")
+    asyncio.run(
+        _pull_and_probe_models(
+            preset=local_only_preset,
+            base_url=active_url,
+            raw_models=raw_models,
+            console=console,
+            pull_fn=pull_fn,
+            probe_model_fn=probe_model_fn,
+        )
+    )
+
+    console.print("\n[bold cyan]Step 3b: Configure cloud planner for complex tasks...[/bold cyan]")
+    spec, effective_base_url, _api_key, models = _prompt_cloud_provider_and_models(
+        console=console,
+        provider_choice_fn=provider_choice_fn,
+        base_url_fn=base_url_fn,
+        key_input_fn=key_input_fn,
+        fetch_models_fn=fetch_models_fn,
+    )
+    planner_model = _pick_model_from_list("planner", models, console, model_choice_fn=model_choice_fn)
+
+    hybrid_preset = ModelPreset(
+        name="hybrid",
+        display_name=f"Hybrid (Local + {spec.display_name} Planner)",
+        description=f"Local Ollama for chat/simple; {spec.display_name} planner for complex tasks.",
+        mode="auto",
+        planner=RoleConfig(
+            backend=spec.backend,
+            model=planner_model,
+            temperature=0.6,
+            max_tokens=1536,
+            context_window=8192,
+            base_url=effective_base_url if spec.backend == "openai_compat" else None,
+            provider=spec.name,
+        ),
+        coder=local_base.coder.model_copy(),
+        reviewer=RoleConfig(
+            backend=spec.backend,
+            model=planner_model,
+            temperature=0.2,
+            max_tokens=1536,
+            context_window=8192,
+            base_url=effective_base_url if spec.backend == "openai_compat" else None,
+            provider=spec.name,
+        ),
+        router=local_base.router.model_copy(),
+    )
+
+    apply_preset_to_toml_file(hybrid_preset, target_global)
+    console.print(f"[green]✓ Saved global configuration to {target_global}[/green]")
+
+    console.print("\n[bold cyan]Step 4: Testing local router model...[/bold cyan]")
+    smoke_answer = "(skipped)"
+    smoke_elapsed = 0.0
+    try:
+        smoke_answer, smoke_elapsed = asyncio.run(
+            _run_router_smoke_test(hybrid_preset, active_url, smoke_fn=smoke_fn)
+        )
+        console.print(f"[green]✓ Router response ({smoke_elapsed:.2f}s):[/green] {smoke_answer}")
+    except Exception as exc:
+        console.print(f"[yellow]Notice: Test prompt failed ({exc})[/yellow]")
+
+    return hybrid_preset, smoke_answer, smoke_elapsed
 
 
 def run_setup_wizard(
@@ -787,6 +925,43 @@ def run_setup_wizard(
                 f"  [bold]Planner Model:[/bold] {cloud_preset.planner.model}\n\n"
                 f"[bold cyan]Next:[/bold cyan] cd into a project folder and run `lathe`",
                 title="[bold green]Ready to Code in the Cloud[/bold green]",
+                border_style="green",
+            )
+        )
+        return target_global
+
+    if selected == "hybrid":
+        hybrid_preset, _smoke_answer, smoke_elapsed = _run_hybrid_setup(
+            console=out_console,
+            hw=hw,
+            target_global=target_global,
+            platform_name=platform_name,
+            confirm_fn=confirm_fn,
+            interactive_override=interactive_override,
+            probe_fn=probe_fn,
+            is_installed_fn=is_installed_fn,
+            start_fn=start_fn,
+            run_install_fn=run_install_fn,
+            pull_fn=pull_fn,
+            probe_model_fn=probe_model_fn,
+            provider_choice_fn=provider_choice_fn,
+            base_url_fn=base_url_fn,
+            key_input_fn=key_input_fn,
+            fetch_models_fn=fetch_models_fn,
+            model_choice_fn=model_choice_fn,
+            smoke_fn=smoke_fn,
+        )
+        out_console.print()
+        out_console.print(
+            Panel(
+                f"[bold green]Lathe Hybrid Setup Complete![/bold green]\n\n"
+                f"  [bold]Mode:[/bold]          auto (local chat/simple, cloud planner)\n"
+                f"  [bold]Global Config:[/bold] {target_global}\n"
+                f"  [bold]Router Model:[/bold]  {hybrid_preset.router.model} (local · {smoke_elapsed:.2f}s)\n"
+                f"  [bold]Coder Model:[/bold]   {hybrid_preset.coder.model} (local)\n"
+                f"  [bold]Planner Model:[/bold] {hybrid_preset.planner.model} ({hybrid_preset.planner.provider})\n\n"
+                f"[bold cyan]Next:[/bold cyan] cd into a project folder and run `lathe`",
+                title="[bold green]Ready in Hybrid Mode[/bold green]",
                 border_style="green",
             )
         )

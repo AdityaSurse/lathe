@@ -201,11 +201,51 @@ PRESET_LITE = ModelPreset(
     ),
 )
 
+# Hybrid Preset: Local coder & router for chat/simple, planner ready for cloud or local fallback
+PRESET_HYBRID = ModelPreset(
+    name="hybrid",
+    display_name="Hybrid (Local + Cloud Planner)",
+    description=(
+        "Hybrid team: fast local Qwen 1.5B for chat and simple tasks, paired with a cloud planner "
+        "(or local gemma4:e2b fallback) reserved for complex tasks."
+    ),
+    mode="auto",
+    planner=RoleConfig(
+        backend="ollama",
+        model="gemma4:e2b",
+        temperature=0.6,
+        max_tokens=1536,
+        context_window=8192,
+    ),
+    coder=RoleConfig(
+        backend="ollama",
+        model="hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M",
+        temperature=0.2,
+        max_tokens=2048,
+        context_window=8192,
+    ),
+    reviewer=RoleConfig(
+        backend="ollama",
+        model="gemma4:e2b",
+        temperature=0.2,
+        max_tokens=1536,
+        context_window=8192,
+    ),
+    router=RoleConfig(
+        backend="ollama",
+        model="hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M",
+        temperature=0.0,
+        max_tokens=512,
+        context_window=8192,
+    ),
+)
+
 PRESETS: dict[str, ModelPreset] = {
     "qwen": PRESET_QWEN,
     "gemma": PRESET_GEMMA,
     "mixed": PRESET_MIXED,
     "lite": PRESET_LITE,
+    "hybrid": PRESET_HYBRID,
 }
 
 
@@ -313,8 +353,18 @@ def _format_role_toml(section_name: str, role: RoleConfig) -> str:
     return "\n".join(lines)
 
 
+def _preset_privacy(preset: ModelPreset) -> str:
+    from lathe.llm.providers import detect_provider_from_role
+
+    for r in (preset.planner, preset.coder, preset.reviewer, preset.router):
+        if detect_provider_from_role(r) is not None:
+            return "allow-cloud"
+    return "local-only"
+
+
 def generate_preset_toml(preset: ModelPreset) -> str:
     """Generate complete lathe.toml configuration text using the specified preset."""
+    privacy_val = _preset_privacy(preset)
     roles_block = "\n\n".join(
         [
             _format_role_toml("roles.planner", preset.planner),
@@ -330,6 +380,7 @@ def generate_preset_toml(preset: ModelPreset) -> str:
 
 [settings]
 mode = "{preset.mode}"          # "auto" (task router) | "single" (coder) | "dual" (planner + coder)
+privacy = "{privacy_val}"       # "local-only" | "allow-cloud"
 max_agent_steps = 25           # Maximum execution steps per task
 auto_approve_reads = true      # Automatically permit non-mutating file inspection
 theme = "lathe-dark"           # Rich terminal color theme
@@ -352,8 +403,9 @@ def apply_preset_to_toml_file(preset: ModelPreset, target_path: Path) -> None:
         target_path.write_text(generate_preset_toml(preset), encoding="utf-8")
         return
 
+    privacy_val = _preset_privacy(preset)
     content = target_path.read_text(encoding="utf-8")
-    # Update or insert [settings] mode
+    # Update or insert [settings] mode and privacy
     if "[settings]" in content:
         if re.search(r'(?m)^mode\s*=\s*"[^"]*"', content):
             content = re.sub(
@@ -364,8 +416,18 @@ def apply_preset_to_toml_file(preset: ModelPreset, target_path: Path) -> None:
             )
         else:
             content = content.replace("[settings]", f'[settings]\nmode = "{preset.mode}"', 1)
+
+        if re.search(r'(?m)^privacy\s*=\s*"[^"]*"', content):
+            content = re.sub(
+                r'(?m)^privacy\s*=\s*"[^"]*"',
+                f'privacy = "{privacy_val}"',
+                content,
+                count=1,
+            )
+        else:
+            content = content.replace("[settings]", f'[settings]\nprivacy = "{privacy_val}"', 1)
     else:
-        content = f'[settings]\nmode = "{preset.mode}"\n\n{content}'
+        content = f'[settings]\nmode = "{preset.mode}"\nprivacy = "{privacy_val}"\n\n{content}'
 
     # If [roles] sections exist, replace the roles block cleanly
     roles_block = (

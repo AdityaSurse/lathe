@@ -10,12 +10,13 @@ from pathlib import Path
 from typing import Any, Literal
 
 from dotenv import load_dotenv
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
 # Load environment variables from .env
 load_dotenv()
 
 BackendType = Literal["ollama", "hf", "openai_compat"]
+PrivacyMode = Literal["local-only", "allow-cloud"]
 
 FORBIDDEN_SECRET_KEYS = {
     "hf_token",
@@ -95,6 +96,7 @@ class SettingsConfig(BaseModel):
     """General runtime and execution settings for Lathe."""
 
     mode: Literal["single", "dual", "auto"] = "auto"
+    privacy: PrivacyMode = "local-only"
     max_agent_steps: int = Field(default=25, gt=0)
     repomap_token_budget: int = Field(default=2048, gt=0)
     auto_approve_reads: bool = True
@@ -166,6 +168,22 @@ class LatheConfig(BaseModel):
         """Shortcut to get the reviewer configuration."""
         return self.roles.get_reviewer()
 
+    def has_cloud_provider(self) -> bool:
+        """Return True if any configured role points to a cloud provider."""
+        from lathe.llm.providers import detect_provider_from_role
+
+        candidates = [self.roles.planner, self.roles.coder, self.roles.router]
+        if self.roles.reviewer is not None:
+            candidates.append(self.roles.reviewer)
+        return any(detect_provider_from_role(r) is not None for r in candidates)
+
+    @model_validator(mode="after")
+    def _resolve_default_privacy(self) -> "LatheConfig":
+        """Default privacy to 'allow-cloud' only when a cloud role is configured."""
+        if "privacy" not in self.settings.model_fields_set and self.has_cloud_provider():
+            self.settings.privacy = "allow-cloud"
+        return self
+
 
 def get_global_config_path() -> Path:
     """Return default global configuration path: ~/.config/lathe/lathe.toml."""
@@ -230,6 +248,9 @@ def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]
 
 def validate_required_secrets(config: LatheConfig, source_hint: str = "environment") -> None:
     """Validate that required API tokens exist in environment for configured cloud backends."""
+    if config.settings.privacy == "local-only":
+        return
+
     roles_requiring_hf: list[str] = []
     if config.roles.planner.backend == "hf":
         roles_requiring_hf.append("roles.planner")
@@ -289,6 +310,7 @@ def load_config(
     # Base default configuration
     merged_data = LatheConfig().model_dump()
     source_file = "defaults"
+    explicit_privacy = False
 
     # 1. Global config (~/.config/lathe/lathe.toml)
     try:
@@ -301,6 +323,8 @@ def load_config(
             with open(g_path, "rb") as f:
                 g_data = tomllib.load(f)
             check_for_secrets(g_data, g_path)
+            if isinstance(g_data.get("settings"), dict) and "privacy" in g_data["settings"]:
+                explicit_privacy = True
             merged_data = deep_merge(merged_data, g_data)
         except ConfigError:
             raise
@@ -314,11 +338,17 @@ def load_config(
             with open(p_path, "rb") as f:
                 p_data = tomllib.load(f)
             check_for_secrets(p_data, p_path)
+            if isinstance(p_data.get("settings"), dict) and "privacy" in p_data["settings"]:
+                explicit_privacy = True
             merged_data = deep_merge(merged_data, p_data)
         except ConfigError:
             raise
         except Exception as e:
             raise ConfigError(file=str(p_path), key="syntax", message=f"Malformed TOML: {e}") from e
+
+    # Allow LatheConfig validator to default privacy to allow-cloud iff a cloud role is configured
+    if not explicit_privacy and isinstance(merged_data.get("settings"), dict):
+        merged_data["settings"].pop("privacy", None)
 
     # 3. Validate merged schema with Pydantic
     try:
@@ -339,6 +369,7 @@ COMMENTED_TOML_TEMPLATE = """# Lathe Configuration File
 
 [settings]
 mode = "dual"                  # "single" (coder only) or "dual" (planner + coder)
+privacy = "local-only"         # "local-only" | "allow-cloud"
 max_agent_steps = 10           # Max execution steps per task
 auto_approve_reads = true      # Auto-allow non-mutating file reads and ast queries
 theme = "lathe-dark"           # Rich terminal color theme

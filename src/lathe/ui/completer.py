@@ -12,6 +12,7 @@ SLASH_COMMAND_HINTS = [
     ("/remember", "Append a fact or note to LATHE.md: /remember <fact>"),
     ("/model", "Switch active model: /model <role> <id>"),
     ("/mode", "Switch mode: /mode single|dual|auto"),
+    ("/privacy", "Switch privacy: /privacy local-only|allow-cloud"),
     ("/clear", "Clear the terminal screen"),
     ("/tokens", "View session token usage statistics"),
     ("/stats", "Show per-role model call metrics, latency, and tokens/sec"),

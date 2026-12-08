@@ -941,6 +941,22 @@ lathe keys set groq         # Store or update key in OS keychain (hidden input)
 lathe keys remove groq      # Delete key from OS keychain
 ```
 
+### Hybrid mode
+
+Hybrid mode gives you local speed and privacy for everyday work while keeping a cloud model available only for hard multi-file tasks:
+- **Chat and simple edits** (`hello`, questions, single-file fixes) stay 100% on your local Ollama router and coder models.
+- **Complex tasks** (`refactor`, multi-file features, architecture plans) escalate to your configured cloud planner.
+
+To configure it in one step, run `lathe setup` and pick **`hybrid`** (**Local + cloud for hard tasks**). Or set `[settings] mode = "auto"`, keep `[roles.router]` and `[roles.coder]` on `backend = "ollama"`, and point `[roles.planner]` to your cloud provider in `~/.config/lathe/lathe.toml`.
+
+### Keeping your code private
+
+Lathe enforces a strict privacy switch in `[settings]` (`privacy = "local-only"` or `"allow-cloud"`):
+- **Default**: `"local-only"` when all roles use local Ollama, and `"allow-cloud"` only if a cloud provider is configured.
+- **Toggle mid-session**: Run `/privacy local-only` or `/privacy allow-cloud` at the `lathe>` prompt.
+- **Hard guarantee in `local-only` mode**: Any role pointing to a cloud backend is refused with a clear warning and Lathe falls back to your local Ollama model.
+- **Status bar & diagnostics**: The bottom toolbar shows `🔒 local` when local-only (or `☁️ <provider>` when cloud is active), and `lathe doctor` lists which roles are local vs. cloud.
+
 ### Quick Command Reference
 
 ```bash

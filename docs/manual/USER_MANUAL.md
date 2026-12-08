@@ -1,7 +1,7 @@
 # Lathe User Manual
 **Autonomous Terminal AI Coding Agent Powered by Dual Open-Source Models & Automated Merging**
 
-Version 1.2.0 · December 2026
+Version 1.3.0 · December 2026
 
 ![Lathe Logo](../../assets/logo.png)
 
@@ -18,6 +18,8 @@ Version 1.2.0 · December 2026
    - [Linux Installation](#linux-installation)
    - [No Graphics Card? Running on CPU](#no-graphics-card-running-on-cpu)
    - [No GPU? Use a free cloud key](#no-gpu-use-a-free-cloud-key)
+   - [Hybrid mode](#hybrid-mode)
+   - [Keeping your code private](#keeping-your-code-private)
    - [Updating Lathe](#updating-lathe)
    - [Uninstalling Lathe](#uninstalling-lathe)
 4. [Troubleshooting Guide](#4-troubleshooting-guide)
@@ -610,6 +612,32 @@ lathe keys list             # Inspect configured providers (keys masked)
 lathe keys set gemini       # Save or update API key in OS keychain
 lathe keys remove gemini    # Remove API key from OS keychain
 ```
+
+---
+
+### Hybrid mode
+
+Hybrid mode pairs fast local models with a cloud planner reserved strictly for hard tasks:
+- **Chat and simple tasks** (greetings, conceptual questions, single-file edits) execute locally via your Ollama `router` and `coder` roles — zero cloud latency or data egress.
+- **Complex tasks** (multi-file refactors, new architectures) invoke your configured cloud `planner` when `privacy = "allow-cloud"`.
+
+Run `lathe setup` and select **`hybrid` ("Local + cloud for hard tasks")** to configure local coder/router models alongside a cloud planner automatically.
+
+---
+
+### Keeping your code private
+
+Control whether Lathe may contact cloud providers using `[settings] privacy`:
+
+```toml
+[settings]
+privacy = "local-only"   # or "allow-cloud"
+```
+
+- **Smart default:** Lathe defaults to `"local-only"` unless a cloud role is configured in `lathe.toml`.
+- **Live toggle:** Use `/privacy local-only` or `/privacy allow-cloud` inside any REPL session.
+- **Automatic refusal & local fallback:** When `privacy = "local-only"`, any role configured with a cloud backend (`hf` or cloud `openai_compat`) is refused with a clear warning and Lathe automatically falls back to a local Ollama model.
+- **At-a-glance status:** The REPL status bar displays `🔒 local` when local-only or `☁️ <provider>` when cloud is active, and `lathe doctor` reports the locality (`Local` vs. `Cloud`) of every role (`planner`, `coder`, `reviewer`, `router`).
 
 ---
 

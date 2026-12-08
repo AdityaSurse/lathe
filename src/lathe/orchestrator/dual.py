@@ -249,9 +249,14 @@ class DualAgent:
 
     @property
     def planner_client(self) -> LLMClient:
-        """Resolve planner client on first access."""
+        """Resolve planner client on first access, enforcing privacy='local-only'."""
         if self._planner_client is None:
-            self._planner_client = get_client("planner", config=self.config)
+            self._planner_client = get_client("planner", config=self.config, console=self.console)
+        elif getattr(self.config.settings, "privacy", "local-only") == "local-only":
+            from lathe.llm.providers import detect_provider_from_role
+
+            if detect_provider_from_role(self._planner_client.role_config) is not None:
+                return get_client("planner", config=self.config, console=self.console)
         return self._planner_client
 
     @planner_client.setter
@@ -260,9 +265,14 @@ class DualAgent:
 
     @property
     def coder_client(self) -> LLMClient:
-        """Resolve coder client on first access."""
+        """Resolve coder client on first access, enforcing privacy='local-only'."""
         if self._coder_client is None:
-            self._coder_client = get_client("coder", config=self.config)
+            self._coder_client = get_client("coder", config=self.config, console=self.console)
+        elif getattr(self.config.settings, "privacy", "local-only") == "local-only":
+            from lathe.llm.providers import detect_provider_from_role
+
+            if detect_provider_from_role(self._coder_client.role_config) is not None:
+                return get_client("coder", config=self.config, console=self.console)
         return self._coder_client
 
     @coder_client.setter
@@ -271,9 +281,14 @@ class DualAgent:
 
     @property
     def reviewer_client(self) -> LLMClient:
-        """Resolve reviewer client on first access."""
+        """Resolve reviewer client on first access, enforcing privacy='local-only'."""
         if self._reviewer_client is None:
-            self._reviewer_client = get_client("reviewer", config=self.config)
+            self._reviewer_client = get_client("reviewer", config=self.config, console=self.console)
+        elif getattr(self.config.settings, "privacy", "local-only") == "local-only":
+            from lathe.llm.providers import detect_provider_from_role
+
+            if detect_provider_from_role(self._reviewer_client.role_config) is not None:
+                return get_client("reviewer", config=self.config, console=self.console)
         return self._reviewer_client
 
     @reviewer_client.setter

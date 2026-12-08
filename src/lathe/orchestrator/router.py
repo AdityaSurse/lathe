@@ -872,9 +872,20 @@ class TaskRouter:
                 return str(await chat_agent.run(task, messages=messages))
             from lathe.orchestrator.agent import Agent
 
+            active_router_client = self.router_client
+            if getattr(self.config.settings, "privacy", "local-only") == "local-only":
+                from lathe.llm.providers import detect_provider_from_role
+
+                if detect_provider_from_role(active_router_client.role_config) is not None:
+                    active_router_client = track_client(
+                        get_client("router", config=self.config, console=self.console),
+                        "router",
+                        self.stats_collector,
+                    )
+
             c_agent = Agent(
                 config=self.config,
-                client=self.router_client,
+                client=active_router_client,
                 tools=ToolRegistry(),
                 workspace_root=self.workspace_root,
                 console=self.console,
@@ -888,9 +899,23 @@ class TaskRouter:
                 return str(await agent.run(task, messages=messages))
             from lathe.orchestrator.agent import Agent
 
+            active_coder_client = self.coder_client
+            if (
+                active_coder_client is not None
+                and getattr(self.config.settings, "privacy", "local-only") == "local-only"
+            ):
+                from lathe.llm.providers import detect_provider_from_role
+
+                if detect_provider_from_role(active_coder_client.role_config) is not None:
+                    active_coder_client = track_client(
+                        get_client("coder", config=self.config, console=self.console),
+                        "coder",
+                        self.stats_collector,
+                    )
+
             s_agent = Agent(
                 config=self.config,
-                client=self.coder_client,
+                client=active_coder_client,
                 workspace_root=self.workspace_root,
                 console=self.console,
             )

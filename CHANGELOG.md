@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.0] - 2026-12-08
+
+Cloud providers, hybrid orchestration, privacy controls, and startup/inference speedups.
+
+### Added
+- **Hybrid Mode (`hybrid` preset & `lathe setup`)**: Run `chat` and `simple` tasks on fast local Ollama models while routing only `complex` tasks to a configured cloud planner (`"Local + cloud for hard tasks"` in `lathe setup`).
+- **Privacy Switch (`[settings] privacy`, `/privacy`)**: Supports `"local-only"` and `"allow-cloud"` (defaults to `"allow-cloud"` only when a cloud provider is configured). Refuses cloud backends with a clear warning and falls back to local Ollama in `"local-only"` mode.
+- **Status Bar Privacy Indicator & `lathe doctor` Role Locality**: Bottom toolbar displays `🔒 local` or `☁️ <provider>`, and `lathe doctor` reports which roles are local vs cloud.
+- **One-Step Cloud Providers (`lathe.llm.providers`, `lathe keys`)**: Built-in support for `gemini`, `groq`, `openrouter`, `huggingface`, and `custom` OpenAI-compatible endpoints, OS keychain key storage via `keyring` (`lathe keys set|list|remove`), live `/models` discovery during `lathe setup`, actionable auth/quota/rate-limit error messages, and one-line first-use cloud notices.
+- **Startup & Inference Performance**: Lazy heavy imports, project-folder guard (including `C:\Windows\System32` and >2,000-file folders), background repo-map/index building, `lathe --profile-startup`, `keep_alive = "30m"` (`[performance]`), background router warm-up, heuristic-first no-tool chat on the router model, `/speed` slash command, tuned default `max_tokens` (`512` chat / `2048` coder / `1536` planner), and KV-cache-stable system prompts and tool lists.
+
+---
+
 ## [1.2.0] - 2026-12-08
 
 Reliability, self-healing setup, and beginner-friendly onboarding release.

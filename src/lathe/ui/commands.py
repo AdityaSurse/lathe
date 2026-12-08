@@ -256,6 +256,39 @@ def handle_mode(
     return True
 
 
+def handle_privacy(
+    args: list[str],
+    config: LatheConfig,
+    stats: SessionStats,
+    console: Console,
+) -> bool:
+    """Switch session privacy mode between 'local-only' and 'allow-cloud'."""
+    if not args:
+        console.print(
+            f"[cyan]Current privacy:[/cyan] [bold]{config.settings.privacy}[/bold] "
+            "[dim](Usage: /privacy local-only | allow-cloud)[/dim]"
+        )
+        return True
+
+    new_privacy = args[0].lower().strip()
+    if new_privacy not in ("local-only", "allow-cloud"):
+        console.print(
+            f"[red]Invalid privacy mode '{new_privacy}'. Use: /privacy local-only | allow-cloud[/red]"
+        )
+        return True
+
+    config.settings.privacy = new_privacy  # type: ignore[assignment]
+    if new_privacy == "local-only":
+        console.print(
+            "[green]🔒 Privacy set to 'local-only'. Cloud backends are disabled; local fallback will be used.[/green]"
+        )
+    else:
+        console.print(
+            "[cyan]☁️ Privacy set to 'allow-cloud'. Configured cloud roles are permitted.[/cyan]"
+        )
+    return True
+
+
 def handle_stats(
     args: list[str],
     config: LatheConfig,
@@ -673,6 +706,14 @@ registry.register(
         description="Switch between auto (routed), single (coder), and dual mode",
         usage="/mode single|dual|auto",
         handler=handle_mode,
+    )
+)
+registry.register(
+    SlashCommand(
+        name="/privacy",
+        description="Switch privacy mode between local-only and allow-cloud",
+        usage="/privacy local-only|allow-cloud",
+        handler=handle_privacy,
     )
 )
 registry.register(

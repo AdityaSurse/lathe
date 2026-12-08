@@ -298,7 +298,7 @@ def test_first_time_hint_and_version(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert res2.exit_code == 0
     assert "First time? Run `lathe setup`." not in res2.stdout
 
-    # Version is bumped to 1.2.0
+    # Version is bumped to 1.3.0
     res_ver = runner.invoke(app, ["--version"])
     assert res_ver.exit_code == 0
-    assert "1.2.0" in res_ver.stdout
+    assert "1.3.0" in res_ver.stdout

@@ -247,3 +247,90 @@ def test_cli_config_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     # Verify change reflected in show
     res_show2 = runner.invoke(app, ["config", "show"])
     assert "qwen2.5-coder:32b" in res_show2.stdout
+
+
+def test_privacy_defaults_and_local_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Privacy defaults to allow-cloud only if cloud configured; local-only refuses cloud & falls back."""
+    from rich.console import Console
+
+    from lathe.llm.factory import get_client
+    from lathe.llm.ollama import OllamaClient
+
+    # 1. Local-only default when all roles are local
+    local_cfg = LatheConfig()
+    assert local_cfg.settings.privacy == "local-only"
+
+    # 2. Cloud role configured without explicit privacy -> defaults to allow-cloud
+    hybrid_toml = tmp_path / "lathe.toml"
+    hybrid_toml.write_text(
+        """
+[settings]
+mode = "auto"
+
+[roles.planner]
+backend = "openai_compat"
+model = "llama-3.3-70b-versatile"
+provider = "groq"
+base_url = "https://api.groq.com/openai/v1"
+
+[roles.coder]
+backend = "ollama"
+model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
+""",
+        encoding="utf-8",
+    )
+    loaded_hybrid = load_config(
+        project_dir=tmp_path,
+        global_path=tmp_path / "missing.toml",
+        require_secrets=False,
+    )
+    assert loaded_hybrid.settings.privacy == "allow-cloud"
+
+    # 3. Explicit local-only with cloud role -> refused & falls back to local Ollama
+    loaded_hybrid.settings.privacy = "local-only"
+    con = Console(record=True, width=120)
+    fallback_client = get_client("planner", config=loaded_hybrid, console=con)
+    assert isinstance(fallback_client, OllamaClient)
+    assert fallback_client.role_config.backend == "ollama"
+    assert fallback_client.role_config.model == "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
+    out = con.export_text()
+    assert "local-only" in out
+    assert "groq" in out
+
+
+def test_version_and_doctor_shows_local_vs_cloud_roles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Version is 1.3.0 and `lathe doctor` lists which roles are local vs cloud."""
+    from lathe import __version__
+
+    assert __version__ == "1.3.0"
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "lathe.toml").write_text(
+        """
+[roles.planner]
+backend = "openai_compat"
+model = "gemini-2.5-pro"
+provider = "gemini"
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+
+[roles.coder]
+backend = "ollama"
+model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        "lathe.llm.preflight.probe_ollama_tags_sync",
+        lambda timeout=2.0: (False, "http://127.0.0.1:11434", ["http://127.0.0.1:11434"], [], "refused"),
+    )
+    res = runner.invoke(app, ["doctor"])
+    assert res.exit_code == 0
+    assert "Privacy Mode" in res.stdout
+    assert "Role: planner" in res.stdout
+    assert "Cloud (gemini)" in res.stdout
+    assert "Role: coder" in res.stdout
+    assert "Local" in res.stdout
