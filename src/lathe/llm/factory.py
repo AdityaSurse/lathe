@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 import httpx
 
-from lathe.config import LatheConfig, RoleConfig, get_hf_token, load_config
+from lathe.config import LatheConfig, RoleConfig, RolesConfig, get_hf_token, load_config
 from lathe.llm.base import LLMClient
 from lathe.llm.hf import HFClient
 from lathe.llm.ollama import OllamaClient
@@ -16,10 +16,39 @@ from lathe.models.capabilities import get_capability
 RoleName = Literal["planner", "coder", "reviewer", "router"]
 
 
+def resolve_local_fallback_role(
+    role_name: str = "coder",
+    config: LatheConfig | None = None,
+) -> RoleConfig:
+    """Return a local Ollama RoleConfig for fallback when cloud backends are refused."""
+    from lathe.llm.providers import detect_provider_from_role
+
+    if config is not None:
+        for candidate in (
+            config.roles.coder,
+            config.roles.router,
+            config.roles.planner,
+            config.get_reviewer(),
+        ):
+            if candidate.backend == "ollama" and detect_provider_from_role(candidate) is None:
+                return candidate.model_copy()
+
+    defaults = RolesConfig()
+    key = role_name.lower()
+    if key == "planner":
+        return defaults.planner.model_copy()
+    if key == "router":
+        return defaults.router.model_copy()
+    if key == "reviewer":
+        return defaults.get_reviewer().model_copy()
+    return defaults.coder.model_copy()
+
+
 def get_client(
     role: str | RoleConfig,
     config: LatheConfig | None = None,
     client: Any | None = None,
+    console: Any | None = None,
 ) -> LLMClient:
     """Build and return the appropriate LLMClient based on role configuration.
 
@@ -27,11 +56,13 @@ def get_client(
         role: Name of the role ("planner", "coder", "reviewer", "router") or RoleConfig instance.
         config: Optional LatheConfig to read roles from. If None, loads active configuration.
         client: Optional httpx.AsyncClient override (used primarily for test mocking).
+        console: Optional Rich Console for notices/warnings.
 
     Returns:
         Configured LLMClient instance.
     """
     resolved_config = config
+    role_label = role if isinstance(role, str) else (role.provider or role.backend)
     if isinstance(role, str):
         cfg = config or load_config(require_secrets=False)
         resolved_config = cfg
@@ -50,6 +81,30 @@ def get_client(
             )
     else:
         role_config = role
+
+    # Enforce privacy="local-only": refuse cloud backends and fall back to local Ollama
+    from lathe.llm.providers import detect_provider_from_role
+
+    cloud_provider = detect_provider_from_role(role_config)
+    if cloud_provider is not None:
+        if resolved_config is None:
+            try:
+                resolved_config = load_config(require_secrets=False)
+            except Exception:
+                resolved_config = None
+        if resolved_config is not None and resolved_config.settings.privacy == "local-only":
+            fallback_role = resolve_local_fallback_role(
+                role if isinstance(role, str) else "coder",
+                config=resolved_config,
+            )
+            from rich.console import Console
+
+            out = console or Console()
+            out.print(
+                f"[yellow]Privacy is 'local-only': refusing cloud provider '{cloud_provider}' "
+                f"for '{role_label}'. Falling back to local Ollama model '{fallback_role.model}'.[/yellow]"
+            )
+            role_config = fallback_role
 
     # Check cached capabilities to automatically select tool protocol
     capability = get_capability(role_config.model)

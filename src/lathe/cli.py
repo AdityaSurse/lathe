@@ -455,9 +455,9 @@ def doctor() -> None:
         show_header=True,
         header_style="bold white",
     )
-    table.add_column("Component / Check", style="bold", width=24)
-    table.add_column("Status", width=14)
-    table.add_column("Details", style="dim", width=46)
+    table.add_column("Component / Check", style="bold", width=22)
+    table.add_column("Status", no_wrap=True)
+    table.add_column("Details", style="dim")
 
     # 1. Python Version
     py_major = sys.version_info.major
@@ -554,6 +554,42 @@ def doctor() -> None:
             "[yellow]Warning[/yellow]",
             "Not set (optional: needed for HF Inference Providers API)",
         )
+
+    # 6. Privacy & Role Locality (Local vs Cloud)
+    try:
+        active_cfg = load_config(require_secrets=False)
+    except Exception:
+        from lathe.config import LatheConfig
+
+        active_cfg = LatheConfig()
+
+    from lathe.llm.providers import detect_provider_from_role
+
+    privacy_mode = active_cfg.settings.privacy
+    table.add_row(
+        "Privacy Mode",
+        "[green]local-only[/green]" if privacy_mode == "local-only" else "[cyan]allow-cloud[/cyan]",
+        "Refuses cloud backends" if privacy_mode == "local-only" else "Cloud roles allowed",
+    )
+
+    role_entries = [
+        ("planner", active_cfg.roles.planner),
+        ("coder", active_cfg.roles.coder),
+        ("reviewer", active_cfg.get_reviewer()),
+        ("router", active_cfg.roles.router),
+    ]
+    for r_name, r_cfg in role_entries:
+        cloud_prov = detect_provider_from_role(r_cfg)
+        if cloud_prov is None:
+            status_cell = "[green]Local[/green]"
+            detail_cell = f"backend={r_cfg.backend}, model={r_cfg.model}"
+        elif privacy_mode == "local-only":
+            status_cell = f"[yellow]Cloud ({cloud_prov}) · Blocked[/yellow]"
+            detail_cell = f"model={r_cfg.model} (falls back to local)"
+        else:
+            status_cell = f"[cyan]Cloud ({cloud_prov})[/cyan]"
+            detail_cell = f"backend={r_cfg.backend}, model={r_cfg.model}"
+        table.add_row(f"Role: {r_name}", status_cell, detail_cell)
 
     console.print(table)
 

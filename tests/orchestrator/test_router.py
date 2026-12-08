@@ -572,3 +572,96 @@ async def test_agent_keeps_system_prompt_and_tools_byte_identical_across_turns(
     assert len(recorded) == 2
     assert recorded[0][0] == recorded[1][0]
     assert recorded[0][1] == recorded[1][1]
+
+
+@pytest.mark.asyncio
+async def test_hybrid_mode_and_privacy_local_only_refuses_cloud(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Hybrid runs chat/simple locally and complex on cloud; privacy=local-only refuses cloud."""
+    from lathe.config import RolesConfig
+    from lathe.llm.ollama import OllamaClient
+    from lathe.orchestrator.dual import DualAgent
+
+    cfg = LatheConfig(
+        roles=RolesConfig(
+            planner=RoleConfig(
+                backend="openai_compat",
+                model="gemini-2.5-pro",
+                provider="gemini",
+                base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+            ),
+            coder=RoleConfig(
+                backend="ollama",
+                model="hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M",
+            ),
+            router=RoleConfig(
+                backend="ollama",
+                model="hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M",
+            ),
+        )
+    )
+    assert cfg.settings.privacy == "allow-cloud"
+
+    calls: list[str] = []
+
+    class FakeLocalClient(LLMClient):
+        def __init__(self, tag: str, role_cfg: RoleConfig) -> None:
+            super().__init__(role_config=role_cfg)
+            self.tag = tag
+
+        async def chat(
+            self,
+            messages: list[Message],
+            tools: list[ToolSpec] | None = None,
+            stream: bool = True,
+        ) -> AsyncIterator[StreamChunk]:
+            calls.append(self.tag)
+            yield StreamChunk(delta="local-ok", done=True)
+
+    class FakeCloudPlanner(LLMClient):
+        def __init__(self) -> None:
+            super().__init__(role_config=cfg.roles.planner)
+
+        async def chat(
+            self,
+            messages: list[Message],
+            tools: list[ToolSpec] | None = None,
+            stream: bool = True,
+        ) -> AsyncIterator[StreamChunk]:
+            calls.append("cloud-planner")
+            yield StreamChunk(delta="cloud-ok", done=True)
+
+    class FakeDualAgent:
+        def __init__(self) -> None:
+            self.dual_cfg = cfg
+
+        async def run(self, task: str) -> str:
+            calls.append("dual")
+            return "dual-ok"
+
+    local_router = FakeLocalClient("local-router", cfg.roles.router)
+    local_coder = FakeLocalClient("local-coder", cfg.roles.coder)
+    cloud_planner = FakeCloudPlanner()
+    router = TaskRouter(
+        config=cfg,
+        router_client=local_router,
+        coder_client=local_coder,
+        planner_client=cloud_planner,
+        workspace_root=tmp_path,
+        console=Console(record=True),
+    )
+
+    await router.route_and_execute("hello!")
+    await router.route_and_execute("fix typo in @README.md")
+    assert calls == ["local-router", "local-coder"]
+
+    await router.route_and_execute("refactor the permission engine", dual_agent=FakeDualAgent())
+    assert calls == ["local-router", "local-coder", "dual"]
+
+    # Switching privacy to local-only forces DualAgent.planner_client to fall back to local Ollama
+    cfg.settings.privacy = "local-only"
+    dual = DualAgent(config=cfg, planner_client=cloud_planner, coder_client=local_coder)
+    resolved_planner = dual.planner_client
+    assert isinstance(resolved_planner, OllamaClient)
+    assert resolved_planner.role_config.backend == "ollama"

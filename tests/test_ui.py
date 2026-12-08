@@ -487,3 +487,46 @@ def test_speed_slash_command() -> None:
     assert "145 ms" in out
     assert "48.3 tok/s" in out
     assert "gemma4:e2b" in out
+
+
+def test_privacy_command_and_status_bar_indicator() -> None:
+    """/privacy toggles mode and status toolbar shows lock+'local' or cloud+provider name."""
+    from lathe.config import LatheConfig, RoleConfig, RolesConfig
+    from lathe.ui.commands import handle_privacy
+    from lathe.ui.status import render_status_toolbar
+
+    # 1. Local config shows lock + local
+    cfg_local = LatheConfig()
+    stats = SessionStats()
+    bar_local = render_status_toolbar(cfg_local, stats)
+    assert "🔒 local" in bar_local.value
+
+    # 2. Hybrid/cloud config with allow-cloud shows cloud + provider name
+    cfg_cloud = LatheConfig(
+        roles=RolesConfig(
+            planner=RoleConfig(
+                backend="openai_compat",
+                model="gemini-2.5-pro",
+                provider="gemini",
+                base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+            )
+        )
+    )
+    assert cfg_cloud.settings.privacy == "allow-cloud"
+    bar_cloud = render_status_toolbar(cfg_cloud, stats)
+    assert "☁️ gemini" in bar_cloud.value
+
+    # 3. /privacy local-only updates config and flips toolbar to lock + local
+    con = Console(record=True, width=100)
+    assert handle_privacy(["local-only"], cfg_cloud, stats, con) is True
+    assert cfg_cloud.settings.privacy == "local-only"
+    assert "🔒 local" in render_status_toolbar(cfg_cloud, stats).value
+
+    # 4. /privacy allow-cloud restores cloud indicator
+    assert handle_privacy(["allow-cloud"], cfg_cloud, stats, con) is True
+    assert cfg_cloud.settings.privacy == "allow-cloud"
+    assert "☁️ gemini" in render_status_toolbar(cfg_cloud, stats).value
+
+    # 5. Invalid privacy arg returns error message cleanly
+    assert handle_privacy(["invalid"], cfg_cloud, stats, con) is True
+    assert "Invalid privacy mode" in con.export_text()

@@ -97,11 +97,43 @@ def get_repo_name(cwd: Path | None = None) -> str:
     return target.name or str(target)
 
 
+def get_privacy_indicator(config: LatheConfig) -> tuple[str, str]:
+    """Return (formatted_label, style_color) for the status bar privacy indicator."""
+    if config.settings.privacy == "local-only":
+        return "🔒 local", "ansigreen"
+
+    from lathe.llm.providers import detect_provider_from_role
+
+    mode = config.settings.mode
+    if mode == "single":
+        candidates = [config.roles.coder]
+    elif mode == "dual":
+        candidates = [config.roles.planner, config.roles.coder, config.get_reviewer()]
+    else:
+        candidates = [
+            config.roles.coder,
+            config.roles.planner,
+            config.roles.router,
+            config.get_reviewer(),
+        ]
+
+    providers: list[str] = []
+    for role_cfg in candidates:
+        prov = detect_provider_from_role(role_cfg)
+        if prov and prov not in providers:
+            providers.append(prov)
+
+    if providers:
+        return f"☁️ {providers[0]}", "ansicyan"
+    return "🔒 local", "ansigreen"
+
+
 def render_status_toolbar(config: LatheConfig, stats: SessionStats) -> HTML:
     """Format prompt_toolkit HTML bottom status bar."""
     repo = get_repo_name()
     branch = get_git_branch()
     mode = config.settings.mode
+    privacy_label, privacy_color = get_privacy_indicator(config)
 
     # Short model names for compact status bar
     coder_name = config.roles.coder.model.split("/")[-1].split(":")[0]
@@ -127,6 +159,7 @@ def render_status_toolbar(config: LatheConfig, stats: SessionStats) -> HTML:
         f"<b>repo:</b> <ansicyan>{repo}</ansicyan> "
         f"| <b>git:</b> <ansigreen>{branch}</ansigreen> "
         f"| <b>mode:</b> <ansiyellow>{mode}</ansiyellow> "
+        f"| <{privacy_color}>{privacy_label}</{privacy_color}> "
         f"| <b>models:</b> {models_str} "
         f"| <b>tokens:</b> <ansimagenta>{tokens_str}</ansimagenta>"
         f"{status_extra} "

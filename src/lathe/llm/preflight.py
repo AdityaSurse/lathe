@@ -455,6 +455,9 @@ def check_hf_token_or_recover(
     )
     from lathe.models.presets import PRESET_LITE
 
+    if getattr(getattr(config, "settings", None), "privacy", "local-only") == "local-only":
+        return True
+
     if get_hf_token():
         return True
 

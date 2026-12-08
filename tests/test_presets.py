@@ -66,7 +66,8 @@ def test_list_presets() -> None:
     assert "gemma" in names
     assert "mixed" in names
     assert "lite" in names
-    assert len(all_presets) == 4
+    assert "hybrid" in names
+    assert len(all_presets) == 5
 
 
 def test_strip_thinking_blocks() -> None:
