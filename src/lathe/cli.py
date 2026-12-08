@@ -1,9 +1,11 @@
 """Command-line interface entry point for Lathe."""
 
+import logging
 import os
 import shutil
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 
 import typer
@@ -28,6 +30,14 @@ from lathe.models.cli import models_app
 
 # Load local environment variables (.env) if present
 load_dotenv()
+
+# Silence noisy huggingface_hub symlink, progress, and unauthenticated warnings in process
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+os.environ.setdefault("HF_HUB_VERBOSITY", "error")
+logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
+warnings.filterwarnings("ignore", message=r".*unauthenticated requests.*", category=UserWarning)
+warnings.filterwarnings("ignore", module=r"huggingface_hub.*")
 
 
 class DefaultTaskGroup(TyperGroup):
@@ -136,12 +146,18 @@ def run_task(
     active_cfg = load_config(require_secrets=False)
     current_mode = "dual" if dual else getattr(active_cfg.settings, "mode", "auto")
 
-    if current_mode == "dual":
-        run_dual_one_shot(task, auto=auto, yolo=yolo)
-    elif current_mode == "single":
-        run_one_shot(task, auto=auto, yolo=yolo)
-    else:  # "auto"
-        run_routed_one_shot(task, auto=auto, yolo=yolo, config=active_cfg)
+    from lathe.llm.preflight import PreflightSetupError
+
+    try:
+        if current_mode == "dual":
+            run_dual_one_shot(task, auto=auto, yolo=yolo)
+        elif current_mode == "single":
+            run_one_shot(task, auto=auto, yolo=yolo)
+        else:  # "auto"
+            run_routed_one_shot(task, auto=auto, yolo=yolo, config=active_cfg)
+    except PreflightSetupError as err:
+        console.print(f"[red]{err}[/red]")
+        raise typer.Exit(code=1) from err
     raise typer.Exit(0)
 
 
@@ -377,33 +393,28 @@ def doctor() -> None:
         table.add_row("Git", "[red]Fail[/red]", "git executable not found on PATH")
 
     # 3 & 4. Ollama Runtime Service & Models
-    ollama_url = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
-    ollama_running = False
+    from lathe.llm.preflight import probe_ollama_tags_sync
+
+    ollama_running, ollama_url, tried_urls, raw_models, probe_err = probe_ollama_tags_sync(
+        timeout=2.0
+    )
+    tried_str = " -> ".join(tried_urls)
     installed_models: list[str] = []
 
-    try:
-        import httpx
-
-        response = httpx.get(f"{ollama_url.rstrip('/')}/api/tags", timeout=2.0)
-        if response.status_code == 200:
-            ollama_running = True
-            table.add_row("Ollama Service", "[green]Pass[/green]", f"Online at {ollama_url}")
-            data = response.json()
-            raw_models = data.get("models", [])
-            for m in raw_models:
-                if isinstance(m, dict) and "name" in m:
-                    installed_models.append(str(m["name"]))
-        else:
-            table.add_row(
-                "Ollama Service",
-                "[yellow]Warning[/yellow]",
-                f"Responded with HTTP status {response.status_code}",
-            )
-    except Exception:
+    if ollama_running:
+        url_detail = f"Online at {ollama_url}"
+        if len(tried_urls) > 1:
+            url_detail += f" (tried {tried_str})"
+        table.add_row("Ollama Service", "[green]Pass[/green]", url_detail)
+        for m in raw_models:
+            if isinstance(m, dict) and "name" in m:
+                installed_models.append(str(m["name"]))
+    else:
+        reason = probe_err if probe_err.startswith("HTTP ") else "is Ollama running?"
         table.add_row(
             "Ollama Service",
             "[yellow]Warning[/yellow]",
-            f"Not reachable at {ollama_url} (is 'ollama serve' running?)",
+            f"Not reachable at {tried_str} ({reason})",
         )
 
     # Ollama Models list
@@ -608,9 +619,14 @@ async def _stream_ask(prompt: str, role: str, model_override: str | None = None)
 
     from lathe.llm.base import LLMError
     from lathe.llm.factory import get_client
+    from lathe.llm.preflight import PreflightSetupError, check_hf_token_or_recover
     from lathe.llm.types import Message
 
     cfg = load_config(require_secrets=False)
+    try:
+        check_hf_token_or_recover(cfg, role_names=[role], console=console)
+    except PreflightSetupError as err:
+        raise typer.Exit(code=1) from err
     client = get_client(role, config=cfg)
     if model_override:
         client.role_config.model = model_override

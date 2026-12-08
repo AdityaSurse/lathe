@@ -852,6 +852,9 @@ def run_routed_one_shot(
     from lathe.orchestrator.dual import run_dual_one_shot
 
     active_cfg = config or load_config(require_secrets=False)
+    from lathe.llm.preflight import check_hf_token_or_recover
+
+    check_hf_token_or_recover(active_cfg, console=Console())
     router = TaskRouter(config=active_cfg)
 
     loop = asyncio.new_event_loop()

@@ -16,6 +16,13 @@ from rich.progress import (
     TransferSpeedColumn,
 )
 
+from lathe.llm.preflight import (
+    DEFAULT_OLLAMA_BASE_URL,
+    get_localhost_fallback_url,
+    is_sharded_gguf_error,
+    resolve_ollama_base_url,
+    suggest_unsharded_model,
+)
 from lathe.models.ram import format_bytes, get_available_ram_bytes
 
 
@@ -35,36 +42,65 @@ def normalize_ollama_model_name(repo: str, quant: str = "Q4_K_M") -> str:
     return trimmed
 
 
+def _raise_with_sharded_hint(model: str, err_msg: str) -> None:
+    """Raise RuntimeError, adding a bartowski suggestion if the error indicates a sharded GGUF."""
+    if is_sharded_gguf_error(err_msg):
+        alt = suggest_unsharded_model(model)
+        if alt:
+            raise RuntimeError(
+                f"{err_msg}\nSharded GGUF cannot be pulled directly. "
+                f"Use the single-file bartowski build instead: ollama pull {alt}"
+            )
+    raise RuntimeError(err_msg)
+
+
 async def pull_model_stream(
     model: str,
-    base_url: str = "http://localhost:11434",
+    base_url: str = DEFAULT_OLLAMA_BASE_URL,
     client: httpx.AsyncClient | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     """Stream download progress events from Ollama's /api/pull endpoint."""
     owns_client = client is None
     http_client = client or httpx.AsyncClient(timeout=httpx.Timeout(3600.0, connect=10.0))
+    resolved = resolve_ollama_base_url(base_url)
+    urls_to_try = [resolved]
+    fallback = get_localhost_fallback_url(resolved)
+    if fallback and fallback not in urls_to_try:
+        urls_to_try.append(fallback)
 
     try:
-        url = f"{base_url.rstrip('/')}/api/pull"
-        async with http_client.stream(
-            "POST", url, json={"model": model, "stream": True}
-        ) as response:
-            if response.status_code != 200:
-                body = await response.aread()
-                raise RuntimeError(
-                    f"Ollama pull failed ({response.status_code}): "
-                    f"{body.decode('utf-8', errors='replace')}"
-                )
+        last_exc: Exception | None = None
+        for idx, target_base in enumerate(urls_to_try):
+            url = f"{target_base.rstrip('/')}/api/pull"
+            try:
+                async with http_client.stream(
+                    "POST", url, json={"model": model, "stream": True}
+                ) as response:
+                    if response.status_code != 200:
+                        body = await response.aread()
+                        _raise_with_sharded_hint(
+                            model,
+                            f"Ollama pull failed ({response.status_code}): "
+                            f"{body.decode('utf-8', errors='replace')}",
+                        )
 
-            async for line in response.aiter_lines():
-                stripped = line.strip()
-                if not stripped:
+                    async for line in response.aiter_lines():
+                        stripped = line.strip()
+                        if not stripped:
+                            continue
+                        try:
+                            event = json.loads(stripped)
+                            yield event
+                        except json.JSONDecodeError:
+                            continue
+                return
+            except (httpx.ConnectError, httpx.TimeoutException) as exc:
+                last_exc = exc
+                if idx < len(urls_to_try) - 1:
                     continue
-                try:
-                    event = json.loads(stripped)
-                    yield event
-                except json.JSONDecodeError:
-                    continue
+                raise
+        if last_exc:
+            raise last_exc
     finally:
         if owns_client:
             await http_client.aclose()
@@ -72,7 +108,7 @@ async def pull_model_stream(
 
 async def pull_model_with_progress(
     model: str,
-    base_url: str = "http://localhost:11434",
+    base_url: str = DEFAULT_OLLAMA_BASE_URL,
     client: httpx.AsyncClient | None = None,
     console: Console | None = None,
     known_size_bytes: int | None = None,
@@ -116,6 +152,6 @@ async def pull_model_with_progress(
                 progress.update(task_id, total=total, completed=completed or 0)
 
             if "error" in event:
-                raise RuntimeError(f"Ollama pull error: {event['error']}")
+                _raise_with_sharded_hint(normalized_name, f"Ollama pull error: {event['error']}")
 
     out_console.print(f"[bold green]Successfully pulled:[/bold green] {normalized_name}")

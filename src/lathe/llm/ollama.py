@@ -9,6 +9,12 @@ import httpx
 
 from lathe.config import RoleConfig
 from lathe.llm.base import LLMClient, LLMError, ModelNotFoundError
+from lathe.llm.preflight import (
+    DEFAULT_OLLAMA_BASE_URL,
+    ensure_ollama_and_model_ready_async,
+    get_localhost_fallback_url,
+    resolve_ollama_base_url,
+)
 from lathe.llm.types import Message, StreamChunk, ToolCall, ToolSpec, Usage
 
 
@@ -18,18 +24,19 @@ class OllamaClient(LLMClient):
     def __init__(
         self,
         role_config: RoleConfig,
-        base_url: str = "http://localhost:11434",
+        base_url: str = DEFAULT_OLLAMA_BASE_URL,
         timeout: float = 60.0,
         keep_alive: str = "5m",
         max_retries: int = 2,
         client: httpx.AsyncClient | None = None,
     ) -> None:
         super().__init__(role_config=role_config)
-        self.base_url = (role_config.base_url or base_url).rstrip("/")
+        self.base_url = resolve_ollama_base_url(role_config.base_url or base_url)
         self.timeout = timeout
         self.keep_alive = keep_alive
         self.max_retries = max_retries
         self._custom_client = client
+        self._preflight_done = False
 
     def _get_http_client(self) -> httpx.AsyncClient:
         """Return the provided test client or create a fresh default async client."""
@@ -74,11 +81,20 @@ class OllamaClient(LLMClient):
         http_client: httpx.AsyncClient,
         payload: dict[str, Any],
     ) -> httpx.Response:
-        """Send chat request with up to max_retries on connection drops or timeouts."""
-        endpoint = f"{self.base_url}/api/chat"
-        last_error: Exception | None = None
+        """Send chat request with preflight checks, localhost->127.0.0.1 fallback, and retries."""
+        if self._custom_client is None and not self._preflight_done:
+            self.base_url = await ensure_ollama_and_model_ready_async(
+                model=self.role_config.model,
+                base_url=self.base_url,
+            )
+            self._preflight_done = True
 
-        for attempt in range(self.max_retries + 1):
+        last_error: Exception | None = None
+        attempt = 0
+        tried_localhost_fallback = False
+
+        while attempt <= self.max_retries:
+            endpoint = f"{self.base_url}/api/chat"
             try:
                 # We initiate streaming response
                 req = http_client.build_request("POST", endpoint, json=payload)
@@ -114,6 +130,7 @@ class OllamaClient(LLMClient):
                         payload["messages"] = format_messages_with_system_fallback(
                             raw_msgs, support_system=False
                         )
+                        attempt += 1
                         continue
 
                     raise LLMError(
@@ -124,9 +141,15 @@ class OllamaClient(LLMClient):
 
             except (httpx.ConnectError, httpx.TimeoutException) as exc:
                 last_error = exc
+                fallback_url = get_localhost_fallback_url(self.base_url)
+                if fallback_url and not tried_localhost_fallback:
+                    tried_localhost_fallback = True
+                    self.base_url = fallback_url
+                    continue
                 if attempt < self.max_retries:
                     backoff = 0.5 * (2**attempt)
                     await asyncio.sleep(backoff)
+                    attempt += 1
                 else:
                     break
 

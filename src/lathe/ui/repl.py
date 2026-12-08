@@ -177,6 +177,14 @@ def run_repl(
     # Print startup banner
     print_startup_banner(active_config, console=console)
 
+    # Check if any role requires HF_TOKEN without it set
+    from lathe.llm.preflight import PreflightSetupError, check_hf_token_or_recover
+
+    try:
+        check_hf_token_or_recover(active_config, console=console)
+    except PreflightSetupError:
+        return
+
     # Project folder guard: check if running in home dir, root, or non-project
     from lathe.safety.guard import check_is_project_folder
 

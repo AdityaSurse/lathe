@@ -10,6 +10,7 @@ from lathe.llm.base import LLMClient
 from lathe.llm.hf import HFClient
 from lathe.llm.ollama import OllamaClient
 from lathe.llm.openai_compat import OpenAICompatClient
+from lathe.llm.preflight import resolve_ollama_base_url
 from lathe.models.capabilities import get_capability
 
 RoleName = Literal["planner", "coder", "reviewer", "router"]
@@ -58,7 +59,7 @@ def get_client(
             role_config.supports_tools = False
 
     if role_config.backend == "ollama":
-        base_url = role_config.base_url or os.environ.get("OLLAMA_HOST", "http://localhost:11434")
+        base_url = resolve_ollama_base_url(role_config.base_url)
         return OllamaClient(
             role_config=role_config,
             base_url=base_url,

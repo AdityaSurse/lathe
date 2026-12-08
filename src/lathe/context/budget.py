@@ -95,6 +95,9 @@ class TokenCounter:
 
         # Attempt to load using tokenizers.Tokenizer.from_pretrained
         try:
+            from lathe.llm.preflight import silence_hf_warnings
+
+            silence_hf_warnings()
             from tokenizers import Tokenizer
 
             # Fast check if network connectivity to Hugging Face exists
