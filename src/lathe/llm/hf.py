@@ -128,6 +128,9 @@ class HFClient(LLMClient):
     ) -> AsyncIterator[StreamChunk]:
         """Stream responses from Hugging Face Inference Providers API."""
         client = self._get_client()
+        from lathe.llm.providers import classify_provider_http_error, notify_cloud_provider_once
+
+        notify_cloud_provider_once("huggingface")
         fallback_mode = not self.supports_tools and bool(tools)
 
         hf_tools = (
@@ -181,6 +184,14 @@ class HFClient(LLMClient):
                         continue
                     raise LLMError(
                         "HF free quota hit — switch planner to ollama in lathe.toml"
+                    ) from exc
+
+                # Invalid HF_TOKEN handling
+                if status_code in (401, 403) or "unauthorized" in err_str or "invalid token" in err_str:
+                    raise classify_provider_http_error(
+                        status_code or 401,
+                        str(exc),
+                        provider="huggingface",
                     ) from exc
 
                 # Check if model lacks native tool calling support

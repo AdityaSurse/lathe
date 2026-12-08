@@ -145,14 +145,13 @@ def test_setup_wizard_full_flow_writes_global_config(tmp_path: Path) -> None:
     assert "Lathe Setup Wizard" in out
     assert "Detected Hardware" in out
     assert "cloud" in out
-    assert "available in v1.3" in out
     assert "Hello from mocked router!" in out
     assert "Next:" in out
     assert "cd into a project folder and run" in out
 
 
-def test_setup_wizard_installs_and_starts_missing_ollama_and_cloud_notice(tmp_path: Path) -> None:
-    """When Ollama is absent, wizard prints & runs OS install, starts daemon, and handles cloud."""
+def test_setup_wizard_installs_and_starts_missing_ollama(tmp_path: Path) -> None:
+    """When Ollama is absent for a local preset, wizard installs and starts Ollama then writes config."""
     install_calls: list[Any] = []
     probe_state = {"calls": 0}
 
@@ -169,27 +168,118 @@ def test_setup_wizard_installs_and_starts_missing_ollama_and_cloud_notice(tmp_pa
         install_calls.append(cmd)
         return FakeInstallRes()
 
+    async def fake_pull(**_kw: Any) -> None:
+        return None
+
+    async def fake_probe_model(**_kw: Any) -> str:
+        return "native"
+
+    async def fake_smoke(_router_cfg: Any, _base_url: str) -> str:
+        return "Hello local!"
+
+    buf = StringIO()
+    con = Console(file=buf, width=100, force_terminal=False)
+    global_cfg = tmp_path / "lathe.toml"
+
+    written = run_setup_wizard(
+        console=con,
+        platform_name="darwin",
+        confirm_fn=lambda _q: True,
+        probe_fn=fake_probe,
+        is_installed_fn=lambda _p: False,
+        run_install_fn=fake_install,
+        start_fn=lambda **kw: (True, "http://127.0.0.1:11434"),
+        hardware_fn=lambda: HardwareInfo("macOS", "arm64", 16 * 1024**3, 16.0, "Apple Silicon", True),
+        choice_fn=lambda _opts, _idx: "lite",
+        pull_fn=fake_pull,
+        probe_model_fn=fake_probe_model,
+        smoke_fn=fake_smoke,
+        global_config_path=global_cfg,
+        interactive_override=True,
+    )
+
+    assert written == global_cfg
+    assert install_calls == [["brew", "install", "--cask", "ollama"]]
+    assert "brew install --cask ollama" in buf.getvalue()
+    assert global_cfg.exists()
+
+
+def test_setup_wizard_cloud_flow_writes_global_config_without_ollama(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Cloud option works without Ollama: stores key in keychain, fetches /models, writes config."""
+    import sys
+    from types import SimpleNamespace
+
+    store: dict[tuple[str, str], str] = {}
+    monkeypatch.setitem(
+        sys.modules,
+        "keyring",
+        SimpleNamespace(
+            set_password=lambda svc, usr, pwd: store.__setitem__((svc, usr), pwd),
+            get_password=lambda svc, usr: store.get((svc, usr)),
+            delete_password=lambda svc, usr: store.pop((svc, usr), None),
+        ),
+    )
+
+    global_cfg = tmp_path / ".config" / "lathe" / "lathe.toml"
+    secret = "AIza_hidden_wizard_secret_9876"
+    fetched_calls: list[tuple[str, str | None, str | None]] = []
+    picked_roles: list[str] = []
+
+    def fake_fetch_models(provider: str, api_key: str | None = None, base_url: str | None = None) -> list[str]:
+        fetched_calls.append((provider, api_key, base_url))
+        return ["gemini-2.5-pro", "gemini-2.5-flash"]
+
+    def fake_pick_model(role_label: str, models: list[str]) -> str:
+        picked_roles.append(role_label)
+        return models[0] if "coder" in role_label else models[1]
+
+    async def fake_smoke(router_cfg: Any, base_url: str) -> str:
+        assert router_cfg.backend == "openai_compat"
+        assert router_cfg.provider == "gemini"
+        assert router_cfg.model == "gemini-2.5-flash"
+        assert base_url == "https://generativelanguage.googleapis.com/v1beta/openai/"
+        return "Hello from Gemini!"
+
     buf = StringIO()
     con = Console(file=buf, width=100, force_terminal=False)
 
-    with pytest.raises(PreflightSetupError, match="available in v1.3"):
-        run_setup_wizard(
-            console=con,
-            platform_name="darwin",
-            confirm_fn=lambda _q: True,
-            probe_fn=fake_probe,
-            is_installed_fn=lambda _p: False,
-            run_install_fn=fake_install,
-            start_fn=lambda **kw: (True, "http://127.0.0.1:11434"),
-            hardware_fn=lambda: HardwareInfo("macOS", "arm64", 16 * 1024**3, 16.0, "Apple Silicon", True),
-            choice_fn=lambda _opts, _idx: "cloud",
-            global_config_path=tmp_path / "lathe.toml",
-            interactive_override=True,
-        )
+    written = run_setup_wizard(
+        console=con,
+        platform_name="linux",
+        is_installed_fn=lambda _p: False,  # Ollama NOT installed — must not be needed
+        hardware_fn=lambda: HardwareInfo("Linux", "x86_64", 8 * 1024**3, 8.0, "none detected", False),
+        choice_fn=lambda _opts, _idx: "cloud",
+        provider_choice_fn=lambda _opts, _idx: "gemini",
+        key_input_fn=lambda _prov: secret,
+        fetch_models_fn=fake_fetch_models,
+        model_choice_fn=fake_pick_model,
+        smoke_fn=fake_smoke,
+        global_config_path=global_cfg,
+        interactive_override=True,
+    )
 
-    assert install_calls == [["brew", "install", "--cask", "ollama"]]
-    assert "brew install --cask ollama" in buf.getvalue()
-    assert "available in v1.3" in buf.getvalue()
+    assert written == global_cfg
+    assert store[("lathe", "gemini_api_key")] == secret
+    assert fetched_calls == [
+        ("gemini", secret, "https://generativelanguage.googleapis.com/v1beta/openai/")
+    ]
+    assert picked_roles == ["coder", "planner / router"]
+
+    toml_text = global_cfg.read_text(encoding="utf-8")
+    assert secret not in toml_text
+    assert secret not in buf.getvalue()
+
+    cfg = LatheConfig.model_validate(tomllib.loads(toml_text))
+    assert cfg.roles.coder.backend == "openai_compat"
+    assert cfg.roles.coder.provider == "gemini"
+    assert cfg.roles.coder.base_url == "https://generativelanguage.googleapis.com/v1beta/openai/"
+    assert cfg.roles.coder.model == "gemini-2.5-pro"
+    assert cfg.roles.planner.backend == "openai_compat"
+    assert cfg.roles.planner.provider == "gemini"
+    assert cfg.roles.router.model == "gemini-2.5-flash"
+    assert "Hello from Gemini!" in buf.getvalue()
 
 
 def test_first_time_hint_and_version(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

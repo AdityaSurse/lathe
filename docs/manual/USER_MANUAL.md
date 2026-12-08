@@ -17,6 +17,7 @@ Version 1.2.0 · December 2026
    - [Windows Installation](#windows-installation)
    - [Linux Installation](#linux-installation)
    - [No Graphics Card? Running on CPU](#no-graphics-card-running-on-cpu)
+   - [No GPU? Use a free cloud key](#no-gpu-use-a-free-cloud-key)
    - [Updating Lathe](#updating-lathe)
    - [Uninstalling Lathe](#uninstalling-lathe)
 4. [Troubleshooting Guide](#4-troubleshooting-guide)
@@ -579,6 +580,36 @@ You do not need a dedicated GPU (NVIDIA, AMD, or Apple Silicon) to run Lathe. Ol
 - **Follow Path B**: Use `gemma4:e2b` and `hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M` (~1.2 GB RAM each) with `[settings] mode = "single"`.
 - **Expect 30–90 seconds for the first answer**: Ollama loads weights into system RAM on the first prompt; follow-up responses stream much faster.
 - **Optional cloud planner**: If you want heavier planning without local CPU load, configure `[roles.planner]` with `backend = "hf"` using a model that has Inference Providers enabled on Hugging Face and set `HF_TOKEN`.
+
+---
+
+### No GPU? Use a free cloud key
+
+If you have no GPU or prefer not to download local model weights, you can run Lathe completely against free-tier or hosted cloud APIs without installing Ollama. Run `lathe setup` and choose **cloud**, or manage keys anytime with `lathe keys`. Keys are stored securely in your OS keychain (`keyring`) with automatic fallback to environment variables, and are never printed or written into `lathe.toml`. On first cloud use in a session, Lathe prints a one-line notice: `Using <provider> — your code is sent to their servers.`
+
+1. **Google Gemini (`gemini`)** — free tier (`GEMINI_API_KEY`)
+   - Visit `https://aistudio.google.com/apikey`, sign in with Google, and click **Create API key**.
+   - Run `lathe setup` → choose **cloud** → **gemini** (or run `lathe keys set gemini`) and paste your key (hidden input).
+2. **Groq (`groq`)** — fast free inference (`GROQ_API_KEY`)
+   - Visit `https://console.groq.com/keys`, sign in, and click **Create API Key**.
+   - Run `lathe setup` → choose **cloud** → **groq** (or run `lathe keys set groq`) and paste your key.
+3. **OpenRouter (`openrouter`)** — free & hosted models (`OPENROUTER_API_KEY`)
+   - Visit `https://openrouter.ai/keys`, sign in, and click **Create Key**.
+   - Run `lathe setup` → choose **cloud** → **openrouter** (or run `lathe keys set openrouter`) and paste your key.
+4. **Hugging Face (`huggingface`)** — Inference Providers (`HF_TOKEN`)
+   - Visit `https://huggingface.co/settings/tokens`, click **New token**, enable **Make calls to Inference Providers**, and copy the token.
+   - Run `lathe setup` → choose **cloud** → **huggingface** (or run `lathe keys set huggingface`) and paste your token.
+5. **Custom OpenAI-Compatible (`custom`)** — any endpoint (`OPENAI_API_KEY`)
+   - Gather your OpenAI-compatible `base_url` and API key.
+   - Run `lathe setup` → choose **cloud** → **custom** (or `lathe keys set custom`), enter the URL, and paste your key.
+
+`lathe setup` automatically queries the provider's `/models` endpoint so you can pick live model IDs for **coder** and **planner / router**, runs a quick test question, and writes `~/.config/lathe/lathe.toml` with `backend = "openai_compat"` (or `"hf"` for Hugging Face), `provider`, and `base_url`.
+
+```bash
+lathe keys list             # Inspect configured providers (keys masked)
+lathe keys set gemini       # Save or update API key in OS keychain
+lathe keys remove gemini    # Remove API key from OS keychain
+```
 
 ---
 

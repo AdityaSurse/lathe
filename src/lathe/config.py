@@ -179,8 +179,16 @@ def get_project_config_path(project_dir: Path | str | None = None) -> Path:
 
 
 def get_hf_token() -> str | None:
-    """Retrieve Hugging Face token from environment variables or .env."""
-    return os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
+    """Retrieve Hugging Face token from environment/.env or OS keychain fallback."""
+    env_tok = os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
+    if env_tok and env_tok.strip():
+        return env_tok.strip()
+    try:
+        from lathe.llm.providers import get_api_key
+
+        return get_api_key("huggingface", fallback_env=False)
+    except Exception:
+        return None
 
 
 def check_for_secrets(data: dict[str, Any], file_path: Path, prefix: str = "") -> None:

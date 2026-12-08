@@ -81,9 +81,15 @@ def get_client(
         )
 
     if role_config.backend == "openai_compat":
+        from lathe.llm.providers import detect_provider_from_role, get_api_key
+
+        provider_name = detect_provider_from_role(role_config)
+        api_key = get_api_key(provider_name) if provider_name else None
         return OpenAICompatClient(
             role_config=role_config,
             base_url=role_config.base_url,
+            api_key=api_key,
+            provider_name=provider_name,
             client=client if isinstance(client, httpx.AsyncClient) else None,
         )
 

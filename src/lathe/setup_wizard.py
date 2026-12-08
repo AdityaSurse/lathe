@@ -18,14 +18,23 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
-from lathe.config import get_global_config_path
+from lathe.config import RoleConfig, get_global_config_path
+from lathe.llm.hf import HFClient
 from lathe.llm.ollama import OllamaClient
+from lathe.llm.openai_compat import OpenAICompatClient
 from lathe.llm.preflight import (
     PreflightSetupError,
     is_interactive,
     probe_ollama_tags_sync,
     resolve_ollama_base_url,
     start_ollama_daemon,
+)
+from lathe.llm.providers import (
+    fetch_provider_models,
+    get_api_key,
+    get_provider,
+    list_providers,
+    set_api_key,
 )
 from lathe.llm.types import Message
 from lathe.models.local import _models_match
@@ -37,7 +46,7 @@ from lathe.models.ram import format_bytes, get_total_ram_bytes
 PRESET_DOWNLOAD_SIZES: dict[str, str] = {
     "lite": "~2.5 GB",
     "qwen": "~11 GB",
-    "cloud": "N/A (cloud)",
+    "cloud": "0 GB (cloud)",
 }
 
 
@@ -231,13 +240,13 @@ def _select_with_arrow_or_number(
     return chosen
 
 
-def choose_setup_preset(
+def choose_setup_option(
     hw: HardwareInfo,
     console: Console,
     choice_fn: Callable[[list[tuple[str, str]], int], str] | None = None,
     interactive_override: bool | None = None,
-) -> ModelPreset:
-    """Display preset options with sizes and let user pick lite, qwen, or inspect cloud."""
+) -> str:
+    """Display setup options (lite, qwen, cloud) and return the selected option key."""
     recommended = recommend_preset(hw)
     raw_options = [
         (
@@ -252,7 +261,7 @@ def choose_setup_preset(
         ),
         (
             "cloud",
-            "cloud — Hosted cloud providers (available in v1.3)",
+            "cloud — Free or hosted API key (Gemini, Groq, OpenRouter, Hugging Face, Custom) · No GPU",
         ),
     ]
     labeled_options = [
@@ -261,7 +270,7 @@ def choose_setup_preset(
     default_idx = 0 if recommended == "lite" else 1
 
     table = Table(
-        title="Recommended Setup Options",
+        title="Setup Options (Local or Cloud)",
         title_style="bold cyan",
         border_style="bright_blue",
         show_header=True,
@@ -283,7 +292,7 @@ def choose_setup_preset(
     if not interactive and choice_fn is None:
         raise PreflightSetupError(
             f"Non-interactive terminal detected. Run `lathe models preset {recommended} --global` "
-            "to configure automatically."
+            "or `lathe keys set <provider>` to configure automatically."
         )
 
     while True:
@@ -295,19 +304,30 @@ def choose_setup_preset(
             ).strip().lower()
 
         if picked in ("1", "lite"):
-            return get_preset("lite")
+            return "lite"
         if picked in ("2", "qwen"):
-            return get_preset("qwen")
+            return "qwen"
         if picked in ("3", "cloud"):
-            console.print(
-                "[yellow]Cloud preset is available in v1.3. "
-                "Please choose 'lite' or 'qwen' for local setup now.[/yellow]\n"
-            )
-            if choice_fn is not None and picked == "cloud":
-                # Avoid infinite loop in scripted mocks that only return once
-                raise PreflightSetupError("Cloud preset is available in v1.3.")
-            continue
-        console.print("[yellow]Please choose option 1 (lite) or 2 (qwen).[/yellow]")
+            return "cloud"
+        console.print("[yellow]Please choose option 1 (lite), 2 (qwen), or 3 (cloud).[/yellow]")
+
+
+def choose_setup_preset(
+    hw: HardwareInfo,
+    console: Console,
+    choice_fn: Callable[[list[tuple[str, str]], int], str] | None = None,
+    interactive_override: bool | None = None,
+) -> ModelPreset:
+    """Backward-compatible wrapper returning a local ModelPreset when selected."""
+    selected = choose_setup_option(
+        hw=hw,
+        console=console,
+        choice_fn=choice_fn,
+        interactive_override=interactive_override,
+    )
+    if selected == "cloud":
+        raise PreflightSetupError("Cloud option selected; run `lathe setup` for cloud configuration.")
+    return get_preset(selected)
 
 
 def _ensure_ollama_step(
@@ -429,6 +449,7 @@ async def _run_router_smoke_test(
     preset: ModelPreset,
     base_url: str,
     smoke_fn: Any | None = None,
+    api_key: str | None = None,
 ) -> tuple[str, float]:
     """Ask router model a short hello test prompt and return (answer, elapsed_seconds)."""
     t0 = time.perf_counter()
@@ -438,10 +459,241 @@ async def _run_router_smoke_test(
             answer = await answer
         return str(answer).strip(), time.perf_counter() - t0
 
-    client = OllamaClient(role_config=preset.router, base_url=base_url, timeout=90.0)
-    client._preflight_done = True
+    if preset.router.backend == "openai_compat":
+        client: Any = OpenAICompatClient(
+            role_config=preset.router,
+            base_url=preset.router.base_url or base_url,
+            api_key=api_key,
+            provider_name=preset.router.provider if preset.router.provider != "auto" else None,
+            timeout=30.0,
+            max_retries=1,
+        )
+    elif preset.router.backend == "hf":
+        client = HFClient(
+            role_config=preset.router,
+            token=api_key,
+            max_retries=1,
+        )
+    else:
+        client = OllamaClient(role_config=preset.router, base_url=base_url, timeout=90.0)
+        client._preflight_done = True
+
     msg = await client.complete([Message(role="user", content="Say hello in one short sentence")])
     return (msg.content or "").strip(), time.perf_counter() - t0
+
+
+def _pick_model_from_list(
+    role_label: str,
+    models: list[str],
+    console: Console,
+    model_choice_fn: Callable[[str, list[str]], str] | None = None,
+) -> str:
+    """Let the user choose a model ID from a fetched /models list (or enter one manually)."""
+    if model_choice_fn is not None:
+        chosen = model_choice_fn(role_label, models).strip()
+        if not chosen:
+            raise PreflightSetupError(f"No model selected for {role_label}.")
+        return chosen
+
+    import typer
+
+    if not models:
+        entered = typer.prompt(f"Enter model ID for {role_label}").strip()
+        if not entered:
+            raise PreflightSetupError(f"Model ID is required for {role_label}.")
+        return entered
+
+    display_models = models[:25]
+    console.print(f"\n[bold cyan]Available models for {role_label}:[/bold cyan]")
+    for idx, model_id in enumerate(display_models, 1):
+        console.print(f"  [bold]{idx:2d}[/bold]. {model_id}")
+    if len(models) > len(display_models):
+        console.print(
+            f"  [dim]... and {len(models) - len(display_models)} more (type model ID directly)[/dim]"
+        )
+
+    raw = typer.prompt(
+        f"Pick {role_label} model (number 1-{len(display_models)} or model ID)",
+        default="1",
+    ).strip()
+    if raw.isdigit() and 1 <= int(raw) <= len(display_models):
+        return display_models[int(raw) - 1]
+    return raw or display_models[0]
+
+
+def _run_cloud_setup(
+    console: Console,
+    target_global: Path,
+    provider_choice_fn: Callable[[list[tuple[str, str]], int], str] | None = None,
+    base_url_fn: Callable[[], str] | None = None,
+    key_input_fn: Callable[[str], str] | None = None,
+    fetch_models_fn: Any | None = None,
+    model_choice_fn: Callable[[str, list[str]], str] | None = None,
+    smoke_fn: Any | None = None,
+) -> tuple[ModelPreset, str, float]:
+    """Interactive cloud provider onboarding flow without requiring local Ollama."""
+    import typer
+
+    providers = list_providers()
+    provider_table = Table(
+        title="Cloud Providers",
+        title_style="bold cyan",
+        border_style="bright_blue",
+        show_header=True,
+        header_style="bold white",
+    )
+    provider_table.add_column("#", style="bold", width=4)
+    provider_table.add_column("Provider", style="bold green", width=13)
+    provider_table.add_column("Name", width=26)
+    provider_table.add_column("Create API Key / Notes", width=46)
+
+    provider_options: list[tuple[str, str]] = []
+    for idx, spec in enumerate(providers, 1):
+        hint = spec.key_url or spec.notes
+        provider_table.add_row(str(idx), spec.name, spec.display_name, hint)
+        provider_options.append((spec.name, f"{spec.name:<11} — {spec.display_name} ({hint})"))
+
+    console.print()
+    console.print(provider_table)
+    console.print()
+
+    if provider_choice_fn is not None:
+        raw_prov = provider_choice_fn(provider_options, 0).strip().lower()
+    else:
+        raw_prov = _select_with_arrow_or_number(
+            provider_options, default_index=0, console=console
+        ).strip().lower()
+
+    if raw_prov.isdigit() and 1 <= int(raw_prov) <= len(providers):
+        spec = providers[int(raw_prov) - 1]
+    else:
+        try:
+            spec = get_provider(raw_prov)
+        except ValueError as exc:
+            raise PreflightSetupError(str(exc)) from exc
+
+    effective_base_url = spec.base_url
+    if spec.name == "custom":
+        if base_url_fn is not None:
+            effective_base_url = base_url_fn().strip()
+        else:
+            effective_base_url = typer.prompt(
+                "Enter OpenAI-compatible base_url (e.g. https://api.example.com/v1)"
+            ).strip()
+        if not effective_base_url:
+            raise PreflightSetupError("A base_url is required for custom provider.")
+
+    if spec.key_url:
+        console.print(f"[dim]Get your {spec.display_name} key at: {spec.key_url}[/dim]")
+
+    existing_key = get_api_key(spec.name)
+    if key_input_fn is not None:
+        pasted_key = key_input_fn(spec.name).strip()
+    else:
+        prompt_msg = f"Paste {spec.display_name} API key (input hidden)"
+        if existing_key:
+            pasted_key = typer.prompt(
+                f"{prompt_msg} [press Enter to keep existing]",
+                default="",
+                hide_input=True,
+                show_default=False,
+            ).strip()
+        else:
+            pasted_key = typer.prompt(prompt_msg, hide_input=True).strip()
+
+    api_key = pasted_key or existing_key or ""
+    if not api_key:
+        raise PreflightSetupError(f"An API key is required for {spec.display_name}.")
+
+    if pasted_key:
+        try:
+            set_api_key(spec.name, pasted_key)
+            console.print(f"[green]✓ Saved {spec.name} key securely in OS keychain.[/green]")
+        except Exception:
+            os.environ[spec.env_var] = pasted_key
+            console.print(
+                f"[yellow]OS keychain unavailable; set {spec.env_var} in this session. "
+                f"Export {spec.env_var} in your shell profile to persist it.[/yellow]"
+            )
+
+    console.print(f"\n[bold cyan]Fetching available models from {spec.display_name}...[/bold cyan]")
+    fetch_impl = fetch_models_fn or fetch_provider_models
+    try:
+        models: list[str] = fetch_impl(
+            spec.name,
+            api_key=api_key,
+            base_url=effective_base_url,
+        )
+    except Exception as exc:
+        raise PreflightSetupError(str(exc)) from exc
+
+    if models:
+        console.print(f"[green]✓ Discovered {len(models)} model(s) from {spec.display_name}.[/green]")
+    else:
+        console.print(f"[yellow]No models listed by {spec.display_name}; enter model IDs manually.[/yellow]")
+
+    coder_model = _pick_model_from_list("coder", models, console, model_choice_fn=model_choice_fn)
+    planner_model = _pick_model_from_list(
+        "planner / router", models, console, model_choice_fn=model_choice_fn
+    )
+
+    cloud_preset = ModelPreset(
+        name=f"cloud-{spec.name}",
+        display_name=f"{spec.display_name} Cloud",
+        description=f"Cloud setup using {spec.display_name}.",
+        mode="auto",
+        planner=RoleConfig(
+            backend=spec.backend,
+            model=planner_model,
+            temperature=0.6,
+            max_tokens=1536,
+            context_window=8192,
+            base_url=effective_base_url if spec.backend == "openai_compat" else None,
+            provider=spec.name,
+        ),
+        coder=RoleConfig(
+            backend=spec.backend,
+            model=coder_model,
+            temperature=0.2,
+            max_tokens=2048,
+            context_window=8192,
+            base_url=effective_base_url if spec.backend == "openai_compat" else None,
+            provider=spec.name,
+        ),
+        reviewer=RoleConfig(
+            backend=spec.backend,
+            model=planner_model,
+            temperature=0.2,
+            max_tokens=1536,
+            context_window=8192,
+            base_url=effective_base_url if spec.backend == "openai_compat" else None,
+            provider=spec.name,
+        ),
+        router=RoleConfig(
+            backend=spec.backend,
+            model=planner_model,
+            temperature=0.0,
+            max_tokens=512,
+            context_window=8192,
+            base_url=effective_base_url if spec.backend == "openai_compat" else None,
+            provider=spec.name,
+        ),
+    )
+
+    console.print("\n[bold cyan]Testing router model...[/bold cyan]")
+    smoke_answer, smoke_elapsed = asyncio.run(
+        _run_router_smoke_test(
+            cloud_preset,
+            effective_base_url or "",
+            smoke_fn=smoke_fn,
+            api_key=api_key,
+        )
+    )
+    console.print(f"[green]✓ Router response ({smoke_elapsed:.2f}s):[/green] {smoke_answer}")
+
+    apply_preset_to_toml_file(cloud_preset, target_global)
+    console.print(f"[green]✓ Saved global configuration to {target_global}[/green]")
+    return cloud_preset, smoke_answer, smoke_elapsed
 
 
 def run_setup_wizard(
@@ -459,37 +711,30 @@ def run_setup_wizard(
     probe_model_fn: Any | None = None,
     smoke_fn: Any | None = None,
     global_config_path: Path | None = None,
+    provider_choice_fn: Callable[[list[tuple[str, str]], int], str] | None = None,
+    base_url_fn: Callable[[], str] | None = None,
+    key_input_fn: Callable[[str], str] | None = None,
+    fetch_models_fn: Any | None = None,
+    model_choice_fn: Callable[[str, list[str]], str] | None = None,
 ) -> Path:
-    """Run the complete 7-step interactive Lathe setup wizard and return the written config path."""
+    """Run the interactive Lathe setup wizard (local Ollama or Cloud) and return global config path."""
     out_console = console or Console()
 
     # 1. Welcome screen
     out_console.print(
         Panel(
             "[bold white]Welcome to Lathe First-Time Setup[/bold white]\n\n"
-            "This wizard will get Lathe ready to run locally in 4 quick steps:\n"
-            "  [bold cyan]1.[/bold cyan] Verify Ollama is installed and running\n"
-            "  [bold cyan]2.[/bold cyan] Detect your RAM and GPU hardware\n"
-            "  [bold cyan]3.[/bold cyan] Download & configure the best models in your global config\n"
+            "This wizard will get Lathe ready in a few quick steps:\n"
+            "  [bold cyan]1.[/bold cyan] Detect your RAM and GPU hardware\n"
+            "  [bold cyan]2.[/bold cyan] Choose local Ollama models or a Cloud API key\n"
+            "  [bold cyan]3.[/bold cyan] Configure models and save your global config\n"
             "  [bold cyan]4.[/bold cyan] Send a quick test prompt to verify everything responds",
             title="[bold cyan]Lathe Setup Wizard[/bold cyan]",
             border_style="bright_cyan",
         )
     )
 
-    # 2. Check / install / start Ollama
-    active_url, raw_models = _ensure_ollama_step(
-        console=out_console,
-        platform_name=platform_name,
-        confirm_fn=confirm_fn,
-        interactive_override=interactive_override,
-        probe_fn=probe_fn or probe_ollama_tags_sync,
-        is_installed_fn=is_installed_fn or is_ollama_installed,
-        start_fn=start_fn or start_ollama_daemon,
-        run_install_fn=run_install_fn or subprocess.run,
-    )
-
-    # 3. Detect hardware
+    # 2. Detect hardware
     hw = hardware_fn() if hardware_fn is not None else detect_hardware(platform_name=platform_name)
     hw_table = Table(
         title="Detected Hardware",
@@ -511,15 +756,55 @@ def run_setup_wizard(
     out_console.print()
     out_console.print(hw_table)
 
-    # 4. Recommend & choose preset
-    chosen_preset = choose_setup_preset(
+    # 3. Recommend & choose setup option (lite, qwen, or cloud)
+    selected = choose_setup_option(
         hw=hw,
         console=out_console,
         choice_fn=choice_fn,
         interactive_override=interactive_override,
     )
+    target_global = global_config_path or get_global_config_path()
 
-    # 5. Pull models, probe capabilities, write GLOBAL config
+    if selected == "cloud":
+        cloud_preset, _smoke_answer, smoke_elapsed = _run_cloud_setup(
+            console=out_console,
+            target_global=target_global,
+            provider_choice_fn=provider_choice_fn,
+            base_url_fn=base_url_fn,
+            key_input_fn=key_input_fn,
+            fetch_models_fn=fetch_models_fn,
+            model_choice_fn=model_choice_fn,
+            smoke_fn=smoke_fn,
+        )
+        out_console.print()
+        out_console.print(
+            Panel(
+                f"[bold green]Lathe Cloud Setup Complete![/bold green]\n\n"
+                f"  [bold]Provider:[/bold]      {cloud_preset.coder.provider}\n"
+                f"  [bold]Global Config:[/bold] {target_global}\n"
+                f"  [bold]Coder Model:[/bold]   {cloud_preset.coder.model}\n"
+                f"  [bold]Router Model:[/bold]  {cloud_preset.router.model} ({smoke_elapsed:.2f}s)\n"
+                f"  [bold]Planner Model:[/bold] {cloud_preset.planner.model}\n\n"
+                f"[bold cyan]Next:[/bold cyan] cd into a project folder and run `lathe`",
+                title="[bold green]Ready to Code in the Cloud[/bold green]",
+                border_style="green",
+            )
+        )
+        return target_global
+
+    # Local Ollama branch
+    chosen_preset = get_preset(selected)
+    active_url, raw_models = _ensure_ollama_step(
+        console=out_console,
+        platform_name=platform_name,
+        confirm_fn=confirm_fn,
+        interactive_override=interactive_override,
+        probe_fn=probe_fn or probe_ollama_tags_sync,
+        is_installed_fn=is_installed_fn or is_ollama_installed,
+        start_fn=start_fn or start_ollama_daemon,
+        run_install_fn=run_install_fn or subprocess.run,
+    )
+
     out_console.print(
         f"\n[bold cyan]Step 3: Downloading & probing '{chosen_preset.name}' models...[/bold cyan]"
     )
@@ -534,11 +819,9 @@ def run_setup_wizard(
         )
     )
 
-    target_global = global_config_path or get_global_config_path()
     apply_preset_to_toml_file(chosen_preset, target_global)
     out_console.print(f"[green]✓ Saved global configuration to {target_global}[/green]")
 
-    # 6. Test prompt to router model
     out_console.print("\n[bold cyan]Step 4: Testing router model...[/bold cyan]")
     smoke_answer = "(skipped)"
     smoke_elapsed = 0.0
@@ -552,7 +835,6 @@ def run_setup_wizard(
     except Exception as exc:
         out_console.print(f"[yellow]Notice: Test prompt failed ({exc})[/yellow]")
 
-    # 7. Summary and next step
     out_console.print()
     out_console.print(
         Panel(
