@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.0] - 2026-12-08
+
+Reliability, self-healing setup, and beginner-friendly onboarding release.
+
+### Added
+- **Interactive Setup Wizard (`lathe setup`)**: Cross-platform guided setup for macOS, Windows, and Linux that checks/installs/starts Ollama, detects system RAM & GPU (Apple Silicon, NVIDIA, or CPU-only), recommends `lite` or `qwen` (plus planned `cloud` preview), pulls & probes models, writes `~/.config/lathe/lathe.toml`, runs a live router smoke test, and shows a first-run hint (`First time? Run lathe setup.`) when no global config exists.
+- **`lite` Preset (`lathe.models.presets`)**: Lightweight preset for 8 GB RAM / no-GPU laptops (`Qwen2.5-Coder-1.5B` coder & router, `gemma4:e2b` planner & reviewer, `context_window = 8192`, `mode = "single"`).
+- **Self-Healing Runtime & Ollama URL Resolution (`lathe.llm.preflight`)**: Defaults Ollama to `http://127.0.0.1:11434`, honors `OLLAMA_HOST`, retries `localhost` failures once with `127.0.0.1`, auto-offers starting Ollama (with 20s polling) or pulling missing models before the first request, guards against sharded GGUF pull errors with `bartowski` suggestions, handles missing `HF_TOKEN` gracefully, and silences noisy `huggingface_hub` warnings in-process.
+- **Global Scope for `lathe models use --global` (`-g`)**: Allows updating individual model roles in `~/.config/lathe/lathe.toml`.
+
+### Changed
+- **Local-First Config Defaults (`lathe.config`)**: All default roles (`planner`, `coder`, `router`) and `lathe config init` template now default to `backend = "ollama"` with `context_window = 8192` and single-file `bartowski` 7B / Qwen 1.5B tags (no `backend = "hf"` default).
+- **`lathe config init` Global Prompt**: When called without `--path`, `lathe config init` prompts `"Create the global config? [Y/n]"` and targets `~/.config/lathe/lathe.toml` by default.
+- **`lathe doctor` URL Diagnostics**: Uses unified Ollama URL resolution and prints the exact URL(s) tried.
+
+---
+
 ## [1.0.0] - 2026-11-23
 
 Initial public release of Lathe — an autonomous terminal AI coding agent powered by dual-model orchestration, local GGUF runtimes, and automated model merging.
