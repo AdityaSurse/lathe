@@ -31,8 +31,10 @@ def get_client(
     Returns:
         Configured LLMClient instance.
     """
+    resolved_config = config
     if isinstance(role, str):
         cfg = config or load_config(require_secrets=False)
+        resolved_config = cfg
         role_lower = role.lower()
         if role_lower == "planner":
             role_config = cfg.roles.planner
@@ -60,9 +62,11 @@ def get_client(
 
     if role_config.backend == "ollama":
         base_url = resolve_ollama_base_url(role_config.base_url)
+        keep_alive = resolved_config.performance.keep_alive if resolved_config is not None else "30m"
         return OllamaClient(
             role_config=role_config,
             base_url=base_url,
+            keep_alive=keep_alive,
             client=client if isinstance(client, httpx.AsyncClient) else None,
         )
 

@@ -1,6 +1,7 @@
 """Tests for backend-agnostic LLM interface, types, Ollama driver, and factory."""
 
 import json
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -561,3 +562,36 @@ def test_hf_missing_token_recovery_switches_to_lite(tmp_path: Any, monkeypatch: 
 
     assert os.environ.get("HF_HUB_DISABLE_SYMLINKS_WARNING") == "1"
     assert os.environ.get("HF_HUB_DISABLE_PROGRESS_BARS") == "1"
+
+
+def test_ollama_keep_alive_default_and_config(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Ollama requests default to keep_alive='30m' and respect [performance] keep_alive."""
+    from lathe.config import LatheConfig, load_config
+    from lathe.llm.factory import get_client
+    from lathe.llm.types import Message
+
+    cfg_default = LatheConfig()
+    assert cfg_default.performance.keep_alive == "30m"
+    assert cfg_default.roles.router.max_tokens == 512
+    assert cfg_default.roles.coder.max_tokens == 2048
+    assert cfg_default.roles.planner.max_tokens == 1536
+
+    client_default = get_client("coder", config=cfg_default)
+    assert isinstance(client_default, OllamaClient)
+    payload_default = client_default._build_payload([Message(role="user", content="hi")])
+    assert payload_default["keep_alive"] == "30m"
+
+    project_toml = tmp_path / "lathe.toml"
+    project_toml.write_text('[performance]\nkeep_alive = "15m"\n', encoding="utf-8")
+    loaded = load_config(
+        project_dir=tmp_path,
+        global_path=tmp_path / "missing_global.toml",
+        require_secrets=False,
+    )
+    client_custom = get_client("coder", config=loaded)
+    assert isinstance(client_custom, OllamaClient)
+    assert client_custom.keep_alive == "15m"
+    payload_custom = client_custom._build_payload([Message(role="user", content="hi")])
+    assert payload_custom["keep_alive"] == "15m"

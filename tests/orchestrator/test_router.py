@@ -400,3 +400,175 @@ def test_handle_mode_and_stats_commands(tmp_path: Path) -> None:
     assert "Session Stats" in output
     assert "Coder" in output
     assert "Tokens/sec" in output
+
+
+@pytest.mark.asyncio
+async def test_heuristics_greetings_and_short_questions_skip_llm(tmp_path: Path) -> None:
+    """Greetings and short questions without change verbs classify as chat with 0 LLM calls."""
+    router_llm = ScriptedFakeRouterLLM(['{"category": "complex", "reasoning": "should not run"}'])
+    router = TaskRouter(router_client=router_llm, workspace_root=tmp_path)
+
+    for prompt in (
+        "hello!",
+        "thanks",
+        "does python support dataclasses?",
+        "is async faster",
+        "explain closures",
+        "what is HTTP 429?",
+    ):
+        decision = await router.classify(prompt)
+        assert decision.category == "chat", f"Expected chat for {prompt!r}, got {decision.category}"
+        assert decision.mode == "chat"
+
+    assert router_llm.call_count == 0
+
+
+@pytest.mark.asyncio
+async def test_chat_uses_router_model_with_no_tools_and_no_repomap(tmp_path: Path) -> None:
+    """Chat route uses router_client with tools=None and no Repository Map in system prompt."""
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "app.py").write_text("def hello():\n    pass\n", encoding="utf-8")
+
+    class RecordingClient(LLMClient):
+        def __init__(self, model_name: str, max_tokens: int) -> None:
+            super().__init__(
+                role_config=RoleConfig(backend="ollama", model=model_name, max_tokens=max_tokens)
+            )
+            self.calls: list[tuple[list[Message], list[ToolSpec] | None]] = []
+
+        async def chat(
+            self,
+            messages: list[Message],
+            tools: list[ToolSpec] | None = None,
+            stream: bool = True,
+        ) -> AsyncIterator[StreamChunk]:
+            self.calls.append((list(messages), tools))
+            yield StreamChunk(
+                delta="Hi! Happy to help.",
+                done=True,
+                usage=Usage(prompt_tokens=10, completion_tokens=5, total_tokens=15),
+            )
+
+    router_llm = RecordingClient("router-1.5b", 512)
+    coder_llm = RecordingClient("coder-7b", 2048)
+    planner_llm = RecordingClient("remote-planner", 1536)
+
+    cfg = LatheConfig()
+    cfg.roles.planner = RoleConfig(backend="hf", model="deepseek-ai/DeepSeek-R1")
+
+    router = TaskRouter(
+        config=cfg,
+        router_client=router_llm,
+        coder_client=coder_llm,
+        planner_client=planner_llm,
+        workspace_root=tmp_path,
+        console=Console(record=True),
+    )
+
+    answer = await router.route_and_execute("hello!")
+    assert "Happy to help" in answer
+    assert len(router_llm.calls) == 1
+    assert len(coder_llm.calls) == 0
+    assert len(planner_llm.calls) == 0
+    msgs, tools = router_llm.calls[0]
+    assert tools is None
+    assert "# Repository Map" not in msgs[0].content
+
+
+@pytest.mark.asyncio
+async def test_simple_task_never_calls_remote_hf_planner(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Simple tasks stay in single mode and never construct or call an HF/cloud planner."""
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    cfg = LatheConfig()
+    cfg.roles.planner = RoleConfig(backend="hf", model="deepseek-ai/DeepSeek-R1")
+
+    class CoderFake(LLMClient):
+        def __init__(self) -> None:
+            super().__init__(role_config=cfg.roles.coder)
+            self.called = 0
+
+        async def chat(
+            self,
+            messages: list[Message],
+            tools: list[ToolSpec] | None = None,
+            stream: bool = True,
+        ) -> AsyncIterator[StreamChunk]:
+            self.called += 1
+            yield StreamChunk(
+                delta="Fixed typo.",
+                done=True,
+                usage=Usage(prompt_tokens=20, completion_tokens=4, total_tokens=24),
+            )
+
+    coder = CoderFake()
+    router_llm = ScriptedFakeRouterLLM([])
+    router = TaskRouter(
+        config=cfg,
+        router_client=router_llm,
+        coder_client=coder,
+        workspace_root=tmp_path,
+        console=Console(record=True),
+    )
+
+    res = await router.route_and_execute("fix typo in @README.md")
+    assert "Fixed typo." in res
+    assert coder.called == 1
+    assert router_llm.call_count == 0
+
+
+@pytest.mark.asyncio
+async def test_agent_keeps_system_prompt_and_tools_byte_identical_across_turns(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Consecutive turns must send byte-identical system prompt and tool list for KV cache."""
+    from lathe.context.repomap import RepoMap
+    from lathe.orchestrator.agent import Agent
+
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "main.py").write_text("def greet():\n    return 'hi'\n", encoding="utf-8")
+
+    # Even if RepoMap would produce different text per task/edited_files, Agent must reuse cached prefix
+    monkeypatch.setattr(
+        RepoMap,
+        "get_repo_map",
+        lambda self, task="", mentioned_files=None, edited_files=None: (
+            f"main.py ({task} | {edited_files})"
+        ),
+    )
+
+    recorded: list[tuple[str, list[str]]] = []
+
+    class MultiTurnClient(LLMClient):
+        def __init__(self) -> None:
+            super().__init__(role_config=RoleConfig(backend="ollama", model="qwen2.5-coder:7b"))
+
+        async def chat(
+            self,
+            messages: list[Message],
+            tools: list[ToolSpec] | None = None,
+            stream: bool = True,
+        ) -> AsyncIterator[StreamChunk]:
+            sys_prompt = messages[0].content
+            tool_names = [t.name for t in (tools or [])]
+            recorded.append((sys_prompt, tool_names))
+            yield StreamChunk(
+                delta="Done.",
+                done=True,
+                usage=Usage(prompt_tokens=10, completion_tokens=2, total_tokens=12),
+            )
+
+    agent = Agent(
+        client=MultiTurnClient(),
+        workspace_root=tmp_path,
+        console=Console(record=True),
+    )
+    history: list[Message] = []
+    await agent.run("inspect main.py", messages=history)
+    agent._edited_files.add("main.py")
+    await agent.run("check main.py again", messages=history)
+
+    assert len(recorded) == 2
+    assert recorded[0][0] == recorded[1][0]
+    assert recorded[0][1] == recorded[1][1]
