@@ -335,6 +335,9 @@ def main(
         engine = PermissionEngine(Path.cwd(), mode=PermissionMode.YOLO, console=console)
         engine.emit_yolo_warning()
 
+    if ctx.invoked_subcommand != "setup":
+        _maybe_print_first_time_hint(console)
+
     if ctx.invoked_subcommand is None:
         from lathe.ui.repl import start_repl
 
@@ -345,6 +348,32 @@ def main(
             continue_last=continue_session,
             enable_mcp=mcp,
         )
+
+
+def _maybe_print_first_time_hint(out_console: Console) -> None:
+    """Print one-time hint on the first command run when no global config exists."""
+    try:
+        g_path = get_global_config_path()
+        marker = g_path.parent / ".setup_hint_shown"
+        if not g_path.exists() and not marker.exists():
+            out_console.print("[dim]First time? Run `lathe setup`.[/dim]")
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.touch()
+    except OSError:
+        pass
+
+
+@app.command(name="setup")
+def setup_cmd() -> None:
+    """Run the friendly interactive first-time setup wizard."""
+    from lathe.llm.preflight import PreflightSetupError
+    from lathe.setup_wizard import run_setup_wizard
+
+    try:
+        run_setup_wizard(console=console)
+    except PreflightSetupError as err:
+        console.print(f"[red]{err}[/red]")
+        raise typer.Exit(code=1) from err
 
 
 @app.command()

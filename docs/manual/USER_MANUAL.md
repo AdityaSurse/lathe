@@ -1,7 +1,7 @@
 # Lathe User Manual
 **Autonomous Terminal AI Coding Agent Powered by Dual Open-Source Models & Automated Merging**
 
-Version 1.0.0 · November 2026
+Version 1.2.0 · December 2026
 
 ![Lathe Logo](../../assets/logo.png)
 
@@ -220,68 +220,49 @@ Running `ollama list` returns cleanly without connection errors (an empty list i
 > [!WARNING]
 > **Do not continue until `ollama list` works — every later step needs Ollama running.**
 
-#### Step 5 — Check Your RAM and Pick ONE Path
-Print your Mac's total RAM in gigabytes to choose between Path A and Path B.
+#### Step 5 — Run the Setup Wizard (`lathe setup`)
+Run the interactive setup wizard — it checks your Mac's RAM and Apple Silicon GPU, recommends `lite` (`~2.5 GB`) or `qwen` (`~11 GB`), downloads & probes your models, writes `~/.config/lathe/lathe.toml`, and verifies the router with a live test prompt:
 ```bash
-echo "$(( $(sysctl -n hw.memsize) / 1024 / 1024 / 1024 )) GB"
+lathe setup
 ```
 **✓ Check:**
-The terminal prints your memory capacity (for example `8 GB`, `16 GB`, or `32 GB`).
+Setup finishes with `Lathe Setup Complete!` and prints the router's reply.
 
-##### Path A — 16 GB RAM or More (Recommended)
-Run the `qwen` preset command, which downloads ~11 GB of local models (`Qwen2.5-Coder-7B` coder, `Qwen2.5-Coder-1.5B` router, and `DeepSeek-R1-Distill-Qwen-7B` planner + reviewer) and writes `~/.config/lathe/lathe.toml`, then pull the embeddings model:
-```bash
-lathe models preset qwen --global
-ollama pull nomic-embed-text
-```
-*(Alternative for Google Gemma models: `lathe models preset gemma --global`.)*
-
-**✓ Check:**
-```bash
-ollama list
-```
-*Expected output:* Shows your newly downloaded Qwen/DeepSeek (or Gemma) models and `nomic-embed-text`.
-
-##### Path B — 8 GB RAM or No Graphics Card
-Pull the compact 1.5B and 2B models first:
-```bash
-ollama pull hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M
-ollama pull gemma4:e2b
-ollama pull nomic-embed-text
-```
-Create the global config file **by hand** (do **NOT** use `lathe config init` and do **NOT** use `lathe models use`). If `open -e` complains the file doesn't exist, run the `touch` command included below first:
-```bash
-mkdir -p ~/.config/lathe
-touch ~/.config/lathe/lathe.toml
-open -e ~/.config/lathe/lathe.toml
-```
-Replace everything inside `~/.config/lathe/lathe.toml` with this complete configuration:
-```toml
-[settings]
-mode = "single"
-
-[roles.planner]
-backend = "ollama"
-model = "gemma4:e2b"
-context_window = 8192
-
-[roles.coder]
-backend = "ollama"
-model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
-context_window = 8192
-
-[roles.router]
-backend = "ollama"
-model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
-context_window = 8192
-```
-Save the file in TextEdit (`Cmd + S`) and close it.
-
-**✓ Check:**
-```bash
-ollama list
-```
-*Expected output:* Lists `hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M`, `gemma4:e2b`, and `nomic-embed-text`.
+> [!TIP]
+> **Advanced / Manual Setup (Path A & Path B Fallback):**
+> If you prefer configuring models manually instead of `lathe setup`:
+> 1. Check RAM: `echo "$(( $(sysctl -n hw.memsize) / 1024 / 1024 / 1024 )) GB"`
+> 2. **Path A — 16 GB+ RAM (Recommended):** Downloads ~11 GB (`Qwen2.5-Coder-7B`, `DeepSeek-R1-Distill-Qwen-7B`, `Qwen2.5-Coder-1.5B`) and writes global config:
+>    ```bash
+>    lathe models preset qwen --global
+>    ollama pull nomic-embed-text
+>    ```
+>    *(Gemma alternative: `lathe models preset gemma --global`.)*
+> 3. **Path B — 8 GB RAM or No GPU:** Use the `lite` preset (`mode = "single"`, `gemma4:e2b` + `Qwen2.5-Coder-1.5B`), or write `~/.config/lathe/lathe.toml` by hand:
+>    ```bash
+>    lathe models preset lite --global
+>    ollama pull nomic-embed-text
+>    ```
+>    Or open `~/.config/lathe/lathe.toml` (`mkdir -p ~/.config/lathe && touch ~/.config/lathe/lathe.toml && open -e ~/.config/lathe/lathe.toml`) and paste:
+>    ```toml
+>    [settings]
+>    mode = "single"
+>
+>    [roles.planner]
+>    backend = "ollama"
+>    model = "gemma4:e2b"
+>    context_window = 8192
+>
+>    [roles.coder]
+>    backend = "ollama"
+>    model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
+>    context_window = 8192
+>
+>    [roles.router]
+>    backend = "ollama"
+>    model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
+>    context_window = 8192
+>    ```
 
 #### Step 6 — Verify Your Setup
 Confirm every role uses the local `ollama` backend (none may say `hf`) and run the system health diagnostics (`HF_TOKEN` showing `Warning` is completely fine and optional for local Ollama setups).
@@ -384,70 +365,42 @@ Running `ollama list` completes without connection errors.
 > [!WARNING]
 > **Do not continue until `ollama list` works — every later step needs Ollama running.**
 
-#### Step 5 — Check Your RAM and Pick ONE Path
-Check your computer's installed RAM in gigabytes to pick Path A or Path B.
+#### Step 5 — Run the Setup Wizard (`lathe setup`)
+Run the interactive setup wizard — it detects your RAM and GPU, recommends `lite` (`~2.5 GB`) or `qwen` (`~11 GB`), downloads & probes your models, writes `C:\Users\<name>\.config\lathe\lathe.toml`, and verifies the router with a live test prompt:
 ```powershell
-[math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
+lathe setup
 ```
 **✓ Check:**
-PowerShell prints a whole number representing your RAM in GB (for example `8`, `16`, or `32`).
+Setup finishes with `Lathe Setup Complete!` and prints the router's reply.
 
-##### Path A — 16 GB RAM or More (Recommended)
-Run the `qwen` preset command, which downloads ~11 GB of models (`Qwen2.5-Coder-7B` coder, `Qwen2.5-Coder-1.5B` router, and `DeepSeek-R1-Distill-Qwen-7B` planner + reviewer) and writes `C:\Users\<name>\.config\lathe\lathe.toml`, then pull the embeddings model:
-```powershell
-lathe models preset qwen --global
-ollama pull nomic-embed-text
-```
-*(Alternative for Google Gemma models: `lathe models preset gemma --global`.)*
-
-**✓ Check:**
-```powershell
-ollama list
-```
-*Expected output:* Lists the downloaded Qwen/DeepSeek (or Gemma) models and `nomic-embed-text`. *(Note: if Windows reports a localhost connection error later, open `$HOME\.config\lathe\lathe.toml` in Notepad and add `base_url = "http://127.0.0.1:11434"` under each `[roles.*]` section.)*
-
-##### Path B — 8 GB RAM or No Graphics Card
-Pull the three lightweight models one line at a time:
-```powershell
-ollama pull hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M
-ollama pull gemma4:e2b
-ollama pull nomic-embed-text
-```
-Create the global config file (`C:\Users\<name>\.config\lathe\lathe.toml`) **by hand** (do **NOT** use `lathe config init` and do **NOT** use `lathe models use`). Click **Yes** when Notepad asks to create the new file:
-```powershell
-New-Item -ItemType Directory -Force -Path "$HOME\.config\lathe"
-notepad "$HOME\.config\lathe\lathe.toml"
-```
-Paste this complete file into Notepad (note the `base_url` line in every role for Windows):
-```toml
-[settings]
-mode = "single"
-
-[roles.planner]
-backend = "ollama"
-model = "gemma4:e2b"
-context_window = 8192
-base_url = "http://127.0.0.1:11434"
-
-[roles.coder]
-backend = "ollama"
-model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
-context_window = 8192
-base_url = "http://127.0.0.1:11434"
-
-[roles.router]
-backend = "ollama"
-model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
-context_window = 8192
-base_url = "http://127.0.0.1:11434"
-```
-Save the file (`Ctrl + S`) and close Notepad.
-
-**✓ Check:**
-```powershell
-ollama list
-```
-*Expected output:* Lists `hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M`, `gemma4:e2b`, and `nomic-embed-text`.
+> [!TIP]
+> **Advanced / Manual Setup (Path A & Path B Fallback):**
+> If you prefer configuring models manually instead of `lathe setup`:
+> 1. Check RAM: `[math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)`
+> 2. **Path A — 16 GB+ RAM:** `lathe models preset qwen --global` (downloads ~11 GB), then `ollama pull nomic-embed-text`. *(Gemma alternative: `lathe models preset gemma --global`.)*
+> 3. **Path B — 8 GB RAM or No GPU:** `lathe models preset lite --global` and `ollama pull nomic-embed-text`, or create `$HOME\.config\lathe\lathe.toml` manually in Notepad (`New-Item -ItemType Directory -Force -Path "$HOME\.config\lathe"` then `notepad "$HOME\.config\lathe\lathe.toml"`) with `base_url = "http://127.0.0.1:11434"` in each role:
+>    ```toml
+>    [settings]
+>    mode = "single"
+>
+>    [roles.planner]
+>    backend = "ollama"
+>    model = "gemma4:e2b"
+>    context_window = 8192
+>    base_url = "http://127.0.0.1:11434"
+>
+>    [roles.coder]
+>    backend = "ollama"
+>    model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
+>    context_window = 8192
+>    base_url = "http://127.0.0.1:11434"
+>
+>    [roles.router]
+>    backend = "ollama"
+>    model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
+>    context_window = 8192
+>    base_url = "http://127.0.0.1:11434"
+>    ```
 
 #### Step 6 — Verify Your Setup
 Confirm every role displays `backend=ollama` (none may say `hf`) and check diagnostics (`HF_TOKEN` showing `Warning` is fine and optional).
@@ -547,67 +500,39 @@ ollama list
 > [!WARNING]
 > **Do not continue until `ollama list` works — every later step needs Ollama running.**
 
-#### Step 5 — Check Your RAM and Pick ONE Path
-Inspect your available RAM in gigabytes to choose between Path A and Path B.
+#### Step 5 — Run the Setup Wizard (`lathe setup`)
+Run the interactive setup wizard — it checks your RAM and NVIDIA GPU, recommends `lite` (`~2.5 GB`) or `qwen` (`~11 GB`), downloads & probes your models, writes `~/.config/lathe/lathe.toml`, and verifies the router with a live test prompt:
 ```bash
-free -h
+lathe setup
 ```
 **✓ Check:**
-Look at the `Mem: total` value (for example `7.8Gi`, `15.5Gi`, or `31.2Gi`).
+Setup finishes with `Lathe Setup Complete!` and prints the router's reply.
 
-##### Path A — 16 GB RAM or More (Recommended)
-Run the `qwen` preset command, which downloads ~11 GB of local models (`Qwen2.5-Coder-7B` coder, `Qwen2.5-Coder-1.5B` router, and `DeepSeek-R1-Distill-Qwen-7B` planner + reviewer) and writes `~/.config/lathe/lathe.toml`, then pull the embeddings model:
-```bash
-lathe models preset qwen --global
-ollama pull nomic-embed-text
-```
-*(Alternative for Google Gemma models: `lathe models preset gemma --global`.)*
-
-**✓ Check:**
-```bash
-ollama list
-```
-*Expected output:* Lists the downloaded Qwen/DeepSeek (or Gemma) models and `nomic-embed-text`.
-
-##### Path B — 8 GB RAM or No Graphics Card
-Pull the lightweight 1.5B and 2B models first:
-```bash
-ollama pull hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M
-ollama pull gemma4:e2b
-ollama pull nomic-embed-text
-```
-Create `~/.config/lathe/lathe.toml` **by hand** (do **NOT** use `lathe config init` and do **NOT** use `lathe models use`) in `nano`:
-```bash
-mkdir -p ~/.config/lathe
-nano ~/.config/lathe/lathe.toml
-```
-Paste this complete file into `nano` (replace everything if anything is already there):
-```toml
-[settings]
-mode = "single"
-
-[roles.planner]
-backend = "ollama"
-model = "gemma4:e2b"
-context_window = 8192
-
-[roles.coder]
-backend = "ollama"
-model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
-context_window = 8192
-
-[roles.router]
-backend = "ollama"
-model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
-context_window = 8192
-```
-Save in `nano` (`Ctrl + O`, `Enter`) and exit (`Ctrl + X`).
-
-**✓ Check:**
-```bash
-ollama list
-```
-*Expected output:* Lists `hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M`, `gemma4:e2b`, and `nomic-embed-text`.
+> [!TIP]
+> **Advanced / Manual Setup (Path A & Path B Fallback):**
+> If you prefer configuring models manually instead of `lathe setup`:
+> 1. Check RAM: `free -h`
+> 2. **Path A — 16 GB+ RAM:** `lathe models preset qwen --global` (downloads ~11 GB) and `ollama pull nomic-embed-text`. *(Gemma alternative: `lathe models preset gemma --global`.)*
+> 3. **Path B — 8 GB RAM or No GPU:** `lathe models preset lite --global` and `ollama pull nomic-embed-text`, or edit `~/.config/lathe/lathe.toml` in `nano` (`mkdir -p ~/.config/lathe && nano ~/.config/lathe/lathe.toml`):
+>    ```toml
+>    [settings]
+>    mode = "single"
+>
+>    [roles.planner]
+>    backend = "ollama"
+>    model = "gemma4:e2b"
+>    context_window = 8192
+>
+>    [roles.coder]
+>    backend = "ollama"
+>    model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
+>    context_window = 8192
+>
+>    [roles.router]
+>    backend = "ollama"
+>    model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
+>    context_window = 8192
+>    ```
 
 #### Step 6 — Verify Your Setup
 Confirm every role displays `backend=ollama` (none may say `hf`) and run diagnostics (`HF_TOKEN` showing `Warning` is fine and optional).
