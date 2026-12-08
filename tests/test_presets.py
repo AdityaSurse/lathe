@@ -42,6 +42,18 @@ def test_preset_retrieval_and_parsing() -> None:
     assert "Qwen2.5-Coder-7B" in mixed.coder.model
     assert mixed.router.model == "gemma4:e2b"
 
+    lite = get_preset("lite")
+    assert lite.name == "lite"
+    assert lite.mode == "single"
+    assert lite.coder.model == "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
+    assert lite.router.model == "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
+    assert lite.planner.model == "gemma4:e2b"
+    assert lite.reviewer.model == "gemma4:e2b"
+    assert lite.coder.context_window == 8192
+    assert lite.planner.context_window == 8192
+    assert lite.reviewer.context_window == 8192
+    assert lite.router.context_window == 8192
+
     with pytest.raises(ValueError, match="Unknown model preset"):
         get_preset("nonexistent_preset")
 
@@ -53,7 +65,8 @@ def test_list_presets() -> None:
     assert "qwen" in names
     assert "gemma" in names
     assert "mixed" in names
-    assert len(all_presets) == 3
+    assert "lite" in names
+    assert len(all_presets) == 4
 
 
 def test_strip_thinking_blocks() -> None:
@@ -114,11 +127,12 @@ def test_system_prompt_fallback() -> None:
 
 def test_generate_preset_toml_and_validation() -> None:
     """Test that generated TOML is valid according to LatheConfig schema."""
-    for p_name in ("qwen", "gemma", "mixed"):
+    for p_name in ("qwen", "gemma", "mixed", "lite"):
         preset = get_preset(p_name)
         toml_str = generate_preset_toml(preset)
         data = tomllib.loads(toml_str)
         cfg = LatheConfig.model_validate(data)
+        assert cfg.settings.mode == preset.mode
         assert cfg.roles.planner.model == preset.planner.model
         assert cfg.roles.coder.model == preset.coder.model
         assert cfg.roles.router.model == preset.router.model
@@ -134,11 +148,21 @@ def test_apply_preset_to_toml_file(tmp_path: Path) -> None:
     assert target.exists()
     cfg1 = LatheConfig.model_validate(tomllib.loads(target.read_text(encoding="utf-8")))
     assert cfg1.roles.coder.model == "gemma4:e4b"
+    assert cfg1.settings.mode == "auto"
 
-    # Update to qwen preset
+    # Update to lite preset writes mode = "single"
+    lite = get_preset("lite")
+    apply_preset_to_toml_file(lite, target)
+    cfg_lite = LatheConfig.model_validate(tomllib.loads(target.read_text(encoding="utf-8")))
+    assert cfg_lite.settings.mode == "single"
+    assert cfg_lite.roles.coder.model == "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
+    assert cfg_lite.roles.planner.model == "gemma4:e2b"
+
+    # Update to qwen preset restores mode = "auto"
     qwen = get_preset("qwen")
     apply_preset_to_toml_file(qwen, target)
     cfg2 = LatheConfig.model_validate(tomllib.loads(target.read_text(encoding="utf-8")))
+    assert cfg2.settings.mode == "auto"
     assert "Qwen2.5-Coder-7B" in cfg2.roles.coder.model
 
 
@@ -158,6 +182,7 @@ def test_cli_models_presets(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "qwen" in result.stdout
     assert "gemma" in result.stdout
     assert "mixed" in result.stdout
+    assert "lite" in result.stdout
 
 
 def test_cli_config_init_preset(tmp_path: Path) -> None:

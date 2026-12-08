@@ -7,6 +7,7 @@ from typer.testing import CliRunner
 
 from lathe.cli import app
 from lathe.config import (
+    COMMENTED_TOML_TEMPLATE,
     ConfigError,
     LatheConfig,
     load_config,
@@ -17,28 +18,35 @@ runner = CliRunner()
 
 
 def test_default_config() -> None:
-    """Verify sensible defaults for all roles and settings."""
+    """Verify sensible local-first Ollama defaults for all roles and settings."""
     cfg = LatheConfig()
 
-    # Coder defaults to local 7B Qwen coder
+    # Coder defaults to single-file bartowski 7B Qwen coder
     assert cfg.roles.coder.backend == "ollama"
-    assert "Qwen2.5-Coder-7B" in cfg.roles.coder.model
+    assert cfg.roles.coder.model == "hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M"
     assert cfg.roles.coder.temperature == 0.2
-    assert cfg.roles.coder.context_window == 32768
+    assert cfg.roles.coder.context_window == 8192
 
     # Router defaults to local 1.5B
     assert cfg.roles.router.backend == "ollama"
-    assert "1.5B" in cfg.roles.router.model
+    assert cfg.roles.router.model == "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
     assert cfg.roles.router.temperature == 0.0
+    assert cfg.roles.router.context_window == 8192
 
-    # Planner defaults to HF reasoning model placeholder
-    assert cfg.roles.planner.backend == "hf"
-    assert "DeepSeek-R1" in cfg.roles.planner.model
-    assert cfg.roles.planner.context_window == 65536
+    # Planner defaults to local 1.5B Ollama (no backend="hf" default)
+    assert cfg.roles.planner.backend == "ollama"
+    assert cfg.roles.planner.model == "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
+    assert cfg.roles.planner.context_window == 8192
 
     # Reviewer defaults to planner when not explicitly specified
     assert cfg.roles.reviewer is None
+    assert cfg.get_reviewer().backend == "ollama"
     assert cfg.get_reviewer().model == cfg.roles.planner.model
+
+    # Commented template uses local Ollama defaults and valid single-file tags
+    assert 'backend = "hf"' not in COMMENTED_TOML_TEMPLATE
+    sharded_repo = "Qwen/" + "Qwen2.5-Coder-7B-Instruct-GGUF"
+    assert sharded_repo not in COMMENTED_TOML_TEMPLATE
 
     # Settings
     assert cfg.settings.mode in ("auto", "dual")
@@ -201,16 +209,26 @@ def test_set_config_value(tmp_path: Path) -> None:
 def test_cli_config_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Test `lathe config init`, `lathe config show`, and `lathe config set` commands."""
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("HF_TOKEN", "hf_mock_secret_for_testing_123456")
+    global_file = tmp_path / "global" / "lathe.toml"
+    monkeypatch.setattr("lathe.cli.get_global_config_path", lambda: global_file)
+    monkeypatch.setattr("lathe.config.get_global_config_path", lambda: global_file)
 
-    # 1. lathe config init
-    res_init = runner.invoke(app, ["config", "init"])
-    assert res_init.exit_code == 0
-    assert "Initialized configuration file" in res_init.stdout
+    # 1. lathe config init without --path prompts for global config and defaults to Yes
+    res_init_global = runner.invoke(app, ["config", "init"], input="y\n")
+    assert res_init_global.exit_code == 0
+    assert "Create the global config?" in res_init_global.stdout
+    assert "Initialized configuration file" in res_init_global.stdout
+    assert global_file.exists()
+
+    # Answering 'n' writes to local ./lathe.toml
+    res_init_local = runner.invoke(app, ["config", "init"], input="n\n")
+    assert res_init_local.exit_code == 0
     assert (tmp_path / "lathe.toml").exists()
 
     # Re-init without --force should fail
-    res_init_dup = runner.invoke(app, ["config", "init"])
+    res_init_dup = runner.invoke(app, ["config", "init", "--path", str(tmp_path / "lathe.toml")])
     assert res_init_dup.exit_code == 1
     assert "already exists" in res_init_dup.stdout
 

@@ -311,15 +311,23 @@ def test_factory_picks_cached_capability(tmp_path: Path, monkeypatch: pytest.Mon
 
 
 def test_cli_models_use_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """lathe models use <role> <model> must update lathe.toml."""
+    """lathe models use <role> <model> must update ./lathe.toml by default and global with --global."""
     config_file = tmp_path / "lathe.toml"
     config_file.write_text("[roles.coder]\nbackend = 'ollama'\nmodel = 'old-model'\n")
+    global_file = tmp_path / "global" / "lathe.toml"
     monkeypatch.setattr("lathe.models.cli.get_project_config_path", lambda: config_file)
+    monkeypatch.setattr("lathe.models.cli.get_global_config_path", lambda: global_file)
 
     res = runner.invoke(app, ["models", "use", "coder", "new-coder:7b"])
     assert res.exit_code == 0
     assert "Successfully updated" in res.stdout
     assert "new-coder:7b" in config_file.read_text()
+    assert not global_file.exists()
+
+    res_global = runner.invoke(app, ["models", "use", "planner", "gemma4:e2b", "--global"])
+    assert res_global.exit_code == 0
+    assert "Successfully updated" in res_global.stdout
+    assert "gemma4:e2b" in global_file.read_text()
 
 
 def test_cli_models_list_command(monkeypatch: pytest.MonkeyPatch) -> None:

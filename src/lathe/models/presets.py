@@ -26,6 +26,7 @@ class ModelPreset:
     coder: RoleConfig
     reviewer: RoleConfig
     router: RoleConfig
+    mode: str = "auto"
 
     def get_unique_models(self) -> list[str]:
         """Return list of distinct model identifiers needed by this preset."""
@@ -161,10 +162,50 @@ PRESET_MIXED = ModelPreset(
     ),
 )
 
+# Lite Preset: 8 GB RAM / no-GPU laptops (single mode)
+PRESET_LITE = ModelPreset(
+    name="lite",
+    display_name="Lite (8 GB RAM / CPU)",
+    description=(
+        "Lightweight preset for 8 GB RAM / no-GPU laptops: Qwen 1.5B coder & router "
+        "with Gemma 4 e2b planner & reviewer in single mode."
+    ),
+    mode="single",
+    planner=RoleConfig(
+        backend="ollama",
+        model="gemma4:e2b",
+        temperature=0.6,
+        max_tokens=4096,
+        context_window=8192,
+    ),
+    coder=RoleConfig(
+        backend="ollama",
+        model="hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M",
+        temperature=0.2,
+        max_tokens=2048,
+        context_window=8192,
+    ),
+    reviewer=RoleConfig(
+        backend="ollama",
+        model="gemma4:e2b",
+        temperature=0.2,
+        max_tokens=4096,
+        context_window=8192,
+    ),
+    router=RoleConfig(
+        backend="ollama",
+        model="hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M",
+        temperature=0.0,
+        max_tokens=1024,
+        context_window=8192,
+    ),
+)
+
 PRESETS: dict[str, ModelPreset] = {
     "qwen": PRESET_QWEN,
     "gemma": PRESET_GEMMA,
     "mixed": PRESET_MIXED,
+    "lite": PRESET_LITE,
 }
 
 
@@ -263,7 +304,7 @@ def generate_preset_toml(preset: ModelPreset) -> str:
 # Note: Secrets (HF_TOKEN) must NEVER be placed in this file; use environment variables or .env.
 
 [settings]
-mode = "auto"                   # "auto" (task router) | "single" (coder) | "dual" (planner + coder)
+mode = "{preset.mode}"          # "auto" (task router) | "single" (coder) | "dual" (planner + coder)
 max_agent_steps = 25           # Maximum execution steps per task
 auto_approve_reads = true      # Automatically permit non-mutating file inspection
 theme = "lathe-dark"           # Rich terminal color theme
@@ -313,6 +354,20 @@ def apply_preset_to_toml_file(preset: ModelPreset, target_path: Path) -> None:
         return
 
     content = target_path.read_text(encoding="utf-8")
+    # Update or insert [settings] mode
+    if "[settings]" in content:
+        if re.search(r'(?m)^mode\s*=\s*"[^"]*"', content):
+            content = re.sub(
+                r'(?m)^mode\s*=\s*"[^"]*"',
+                f'mode = "{preset.mode}"',
+                content,
+                count=1,
+            )
+        else:
+            content = content.replace("[settings]", f'[settings]\nmode = "{preset.mode}"', 1)
+    else:
+        content = f'[settings]\nmode = "{preset.mode}"\n\n{content}'
+
     # If [roles] sections exist, replace the roles block cleanly
     roles_block = f"""[roles.planner]
 backend = "{preset.planner.backend}"

@@ -6,7 +6,12 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from lathe.config import get_hf_token, get_project_config_path, set_config_value
+from lathe.config import (
+    get_global_config_path,
+    get_hf_token,
+    get_project_config_path,
+    set_config_value,
+)
 from lathe.models.capabilities import get_capabilities_file_path
 from lathe.models.local import get_local_ollama_models
 from lathe.models.probe import probe_model
@@ -201,6 +206,12 @@ def use(
         ...,
         help="Model identifier (e.g. hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M).",
     ),
+    global_config: bool = typer.Option(
+        False,
+        "--global",
+        "-g",
+        help="Write to global configuration (~/.config/lathe/lathe.toml).",
+    ),
 ) -> None:
     """Assign a model to a role and update lathe.toml."""
     valid_roles = ("planner", "coder", "router", "reviewer")
@@ -212,11 +223,11 @@ def use(
         raise typer.Exit(code=1)
 
     key = f"roles.{role_norm}.model"
-    target_path = get_project_config_path()
+    target_path = get_global_config_path() if global_config else get_project_config_path()
     try:
         set_config_value(key, model, target_path)
         console.print(
-            f"[bold green]Successfully updated {target_path.name}:[/bold green] {key} = '{model}'"
+            f"[bold green]Successfully updated {target_path}:[/bold green] {key} = '{model}'"
         )
     except Exception as exc:
         console.print(f"[red]Failed to update configuration:[/red] {exc}")
@@ -282,7 +293,7 @@ def list_model_presets() -> None:
 def apply_model_preset(
     name: str = typer.Argument(
         ...,
-        help="Preset name ('qwen', 'gemma', or 'mixed').",
+        help="Preset name ('qwen', 'gemma', 'mixed', or 'lite').",
     ),
     global_config: bool = typer.Option(
         False,
