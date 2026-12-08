@@ -41,12 +41,19 @@ flowchart LR
 ## Quick Start
 
 ```bash
-# Install with uv tool (recommended)
-uv tool install lathe-agent
+# Install with uv tool (recommended; stable PyPI alternative: uv tool install lathe-agent)
+uv tool install git+https://github.com/AdityaSurse/lathe
+uv tool update-shell
 
-# Run environment and model health check
+# Make sure Ollama is running (ollama list works), then configure global models:
+# 16 GB+ RAM (Path A):
+lathe models preset qwen --global
+# (For 8 GB RAM / no GPU, create ~/.config/lathe/lathe.toml manually — see Getting Started)
+
+# Verify active roles and run environment health check
+lathe config show
 lathe doctor
 
-# Start interactive agent session
+# Start interactive agent session inside a project folder
 lathe
 ```

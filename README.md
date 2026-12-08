@@ -538,107 +538,317 @@ Codebase hierarchy separating multi-model intelligence, provider drivers, and sa
 
 ## Installation & Quickstart
 
-Install Lathe in under 2 minutes. For the complete step-by-step beginner walkthrough including RAM checks, hardware recommendations, speed optimizations, and troubleshooting:
+Follow Steps 1–7 below for your operating system. For the full illustrated guide with screenshots and troubleshooting flowcharts:
 
 📖 **Full step-by-step guide** → [assets/manual/Lathe-User-Manual.pdf](assets/manual/Lathe-User-Manual.pdf)
 
-> ⚙️ **First-Time Setup (Required)**: Lathe requires a global config file (`~/.config/lathe/lathe.toml` on macOS/Linux or `C:\Users\<name>\.config\lathe\lathe.toml` on Windows) specifying which models to use.  
-> Run `lathe config init --path ~/.config/lathe/lathe.toml` (or `$HOME\.config\lathe\lathe.toml` on Windows), set your models, and verify with `lathe config show`.  
-> Follow the [Global Configuration Guide in the User Manual](docs/manual/USER_MANUAL.md#set-up-your-global-config-required) for exact 8 GB and 16 GB configurations.
+> ⚙️ **First-Time Setup (Required)**: Do **not** rely on `lathe config init` defaults for local-only Ollama use—it sets `planner` to `backend = "hf"` (requiring `HF_TOKEN`).
+> Instead, after installing Lathe and starting Ollama (Steps 1–4), follow **Step 5 — Path A** (`16 GB+ RAM`: `lathe models preset qwen --global`) or **Path B** (`8 GB RAM / no GPU`: write `~/.config/lathe/lathe.toml` by hand).
+> Detailed walkthrough: [Installation Guide in the User Manual](docs/manual/USER_MANUAL.md#3-installation-guide).
 
-<details>
-<summary><b>macOS</b></summary>
+---
 
+### macOS
+
+#### Step 1 — Install `uv`
+Install Astral `uv`, then **close and reopen your terminal** so `uv` is added to your `PATH`.
 ```bash
-# 1. Install uv & Git developer tools
 curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+✓ **Check:** `uv --version`
+
+#### Step 2 — Install Git
+Install Git via Apple Command Line Developer Tools so Lathe can manage repositories and `/undo` checkpoints.
+```bash
 xcode-select --install
-
-# 2. Install Lathe (latest development build)
-uv tool install git+https://github.com/AdityaSurse/lathe
-uv tool update-shell
-
-# (Or install the stable PyPI release: uv tool install lathe-agent)
-
-# 3. Install Ollama and pull local models
-# Download Ollama from https://ollama.com/download or via Homebrew: brew install --cask ollama
-ollama pull hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M
-ollama pull hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M
-ollama pull nomic-embed-text
-
-# 4. Configure global preset and verify
-lathe models preset qwen --global
-lathe doctor
-
-# 5. Launch in any git repository
-cd my-project
-lathe
 ```
+✓ **Check:** `git --version`
 
-</details>
-
-<details>
-<summary><b>Windows (PowerShell)</b></summary>
-
-```powershell
-# 1. Enable scripts & install uv and Git
-Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-winget install --id Git.Git -e
-
-# 2. Install Lathe (latest development build)
-uv tool install git+https://github.com/AdityaSurse/lathe
-uv tool update-shell
-
-# (Or install the stable PyPI release: uv tool install lathe-agent)
-
-# 3. Install Ollama and pull local models
-# Download Ollama from https://ollama.com/download/windows or via winget: winget install --id Ollama.Ollama -e
-ollama pull hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M
-ollama pull hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M
-ollama pull nomic-embed-text
-
-# 4. Configure global preset and verify
-lathe models preset qwen --global
-lathe doctor
-
-# 5. Launch in any git repository
-cd my-project
-lathe
-```
-
-</details>
-
-<details>
-<summary><b>Linux</b></summary>
-
+#### Step 3 — Install Lathe
+Install the latest Lathe build (stable alternative: `uv tool install lathe-agent`), update your shell path, then **close and reopen your terminal**.
 ```bash
-# 1. Install prerequisites & uv
-sudo apt update && sudo apt install -y git curl
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# 2. Install Lathe (latest development build)
 uv tool install git+https://github.com/AdityaSurse/lathe
 uv tool update-shell
+```
+✓ **Check:** `lathe --version`
 
-# (Or install the stable PyPI release: uv tool install lathe-agent)
+#### Step 4 — Install Ollama and Start It
+Install Ollama from [ollama.com/download](https://ollama.com/download) (or `brew install --cask ollama`), **open the Ollama app** from Applications so the llama icon appears in the menu bar, then test it.
+```bash
+ollama list
+```
+✓ **Check:** `ollama list` runs without errors.
 
-# 3. Install Ollama and pull local models
-curl -fsSL https://ollama.com/install.sh | sh
-ollama pull hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M
-ollama pull hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M
-ollama pull nomic-embed-text
+> [!WARNING]
+> **Do not continue until `ollama list` works — every later step needs Ollama running.**
 
-# 4. Configure global preset and verify
-lathe models preset qwen --global
+#### Step 5 — Check Your RAM and Pick ONE Path
+Print your Mac's RAM in gigabytes to choose between Path A and Path B.
+```bash
+echo "$(( $(sysctl -n hw.memsize) / 1024 / 1024 / 1024 )) GB"
+```
+- **PATH A — 16 GB RAM or more (recommended):** Downloads ~11 GB (`Qwen2.5-Coder-7B` coder, `Qwen2.5-Coder-1.5B` router, `DeepSeek-R1-Distill-Qwen-7B` planner + reviewer) and writes `~/.config/lathe/lathe.toml` (alternative: `lathe models preset gemma --global`). Also pull `nomic-embed-text`:
+  ```bash
+  lathe models preset qwen --global
+  ollama pull nomic-embed-text
+  ```
+- **PATH B — 8 GB RAM or no graphics card:** Pull the small 1.5B/2B models, then create `~/.config/lathe/lathe.toml` **by hand** (do **NOT** use `lathe config init` and do **NOT** use `lathe models use`):
+  ```bash
+  ollama pull hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M
+  ollama pull gemma4:e2b
+  ollama pull nomic-embed-text
+  mkdir -p ~/.config/lathe
+  touch ~/.config/lathe/lathe.toml
+  open -e ~/.config/lathe/lathe.toml
+  ```
+  Replace everything inside `~/.config/lathe/lathe.toml` with this complete file and save (`Cmd + S`):
+  ```toml
+  [settings]
+  mode = "single"
+
+  [roles.planner]
+  backend = "ollama"
+  model = "gemma4:e2b"
+  context_window = 8192
+
+  [roles.coder]
+  backend = "ollama"
+  model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
+  context_window = 8192
+
+  [roles.router]
+  backend = "ollama"
+  model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
+  context_window = 8192
+  ```
+✓ **Check:** `ollama list` shows the models matching your chosen path.
+
+#### Step 6 — Verify
+Verify every role displays `backend=ollama` (none may say `hf`) and check diagnostics (`HF_TOKEN` Warning is fine and optional).
+```bash
+lathe config show
 lathe doctor
+```
+✓ **Check:** `lathe config show` lists `backend=ollama` for every role and `lathe doctor` passes Python, Git, and Ollama.
 
-# 5. Launch in any git repository
-cd my-project
+#### Step 7 — First Run
+Create and enter a dedicated project folder, initialize Git, launch Lathe, and type `hi` (first answer can take 30–90 s on CPU).
+```bash
+mkdir -p ~/lathe-playground && cd ~/lathe-playground
+git init -b main
 lathe
 ```
+✓ **Check:** Type `hi` at the `lathe>` prompt and verify Lathe responds (type `/exit` to quit).
+
+---
+
+<details>
+<summary><b>Windows (PowerShell) — Steps 1–7</b></summary>
+
+*(Use normal **Windows PowerShell** — not "Run as administrator" and not `cmd.exe`. Run **one command per line**. If scripts are disabled, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` and answer `Y`.)*
+
+#### Step 1 — Install `uv`
+Install Astral `uv`, then **close and reopen PowerShell**.
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+✓ **Check:** `uv --version`
+
+#### Step 2 — Install Git
+Install Git for Windows, then **close and reopen PowerShell**.
+```powershell
+winget install --id Git.Git -e
+```
+✓ **Check:** `git --version`
+
+#### Step 3 — Install Lathe
+Install Lathe (stable alternative: `uv tool install lathe-agent`), update your shell path, then **close and reopen PowerShell**.
+```powershell
+uv tool install git+https://github.com/AdityaSurse/lathe
+uv tool update-shell
+```
+✓ **Check:** `lathe --version`
+
+#### Step 4 — Install Ollama and Start It
+Install Ollama via `winget` (or [ollama.com/download/windows](https://ollama.com/download/windows)), **open Ollama from the Start menu** (confirm the llama icon is in the system tray), then verify it responds.
+```powershell
+winget install --id Ollama.Ollama -e
+ollama list
+```
+✓ **Check:** `ollama list` runs without errors.
+
+> [!WARNING]
+> **Do not continue until `ollama list` works — every later step needs Ollama running.**
+
+#### Step 5 — Check Your RAM and Pick ONE Path
+Print your RAM in GB to choose between Path A and Path B.
+```powershell
+[math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
+```
+- **PATH A — 16 GB RAM or more (recommended):** Downloads ~11 GB (`Qwen2.5-Coder-7B` coder, `Qwen2.5-Coder-1.5B` router, `DeepSeek-R1-Distill-Qwen-7B` planner + reviewer) and writes `C:\Users\<name>\.config\lathe\lathe.toml` (alternative: `lathe models preset gemma --global`). Also pull `nomic-embed-text`:
+  ```powershell
+  lathe models preset qwen --global
+  ollama pull nomic-embed-text
+  ```
+- **PATH B — 8 GB RAM or no graphics card:** Pull the small models (one line at a time), then create `C:\Users\<name>\.config\lathe\lathe.toml` **by hand** (do **NOT** use `lathe config init` and do **NOT** use `lathe models use`). Click **Yes** when Notepad asks to create the file:
+  ```powershell
+  ollama pull hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M
+  ollama pull gemma4:e2b
+  ollama pull nomic-embed-text
+  New-Item -ItemType Directory -Force -Path "$HOME\.config\lathe"
+  notepad "$HOME\.config\lathe\lathe.toml"
+  ```
+  Replace everything inside Notepad with this complete file (including `base_url` in every role) and save (`Ctrl + S`):
+  ```toml
+  [settings]
+  mode = "single"
+
+  [roles.planner]
+  backend = "ollama"
+  model = "gemma4:e2b"
+  context_window = 8192
+  base_url = "http://127.0.0.1:11434"
+
+  [roles.coder]
+  backend = "ollama"
+  model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
+  context_window = 8192
+  base_url = "http://127.0.0.1:11434"
+
+  [roles.router]
+  backend = "ollama"
+  model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
+  context_window = 8192
+  base_url = "http://127.0.0.1:11434"
+  ```
+✓ **Check:** `ollama list` shows the models matching your chosen path.
+
+#### Step 6 — Verify
+Verify every role displays `backend=ollama` (none may say `hf`) and check diagnostics (`HF_TOKEN` Warning is fine and optional).
+```powershell
+lathe config show
+lathe doctor
+```
+✓ **Check:** `lathe config show` lists `backend=ollama` for every role and `lathe doctor` passes Python, Git, and Ollama.
+
+#### Step 7 — First Run
+Create and enter a dedicated project folder, initialize Git, launch Lathe, and type `hi` (first answer can take 30–90 s on CPU).
+```powershell
+New-Item -ItemType Directory -Force -Path "$HOME\lathe-playground"
+Set-Location "$HOME\lathe-playground"
+git init -b main
+lathe
+```
+✓ **Check:** Type `hi` at the `lathe>` prompt and verify Lathe responds (type `/exit` to quit).
 
 </details>
+
+<details>
+<summary><b>Linux — Steps 1–7</b></summary>
+
+#### Step 1 — Install `uv`
+Install `curl` (if missing) and Astral `uv`, then **close and reopen your terminal**.
+```bash
+sudo apt update && sudo apt install -y curl
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+✓ **Check:** `uv --version`
+
+#### Step 2 — Install Git
+Install Git so Lathe can manage repositories and `/undo` checkpoints.
+```bash
+sudo apt install -y git
+```
+✓ **Check:** `git --version`
+
+#### Step 3 — Install Lathe
+Install Lathe (stable alternative: `uv tool install lathe-agent`), update your shell path, then **close and reopen your terminal**.
+```bash
+uv tool install git+https://github.com/AdityaSurse/lathe
+uv tool update-shell
+```
+✓ **Check:** `lathe --version`
+
+#### Step 4 — Install Ollama and Start It
+Install Ollama and start the background `ollama` service.
+```bash
+curl -fsSL https://ollama.com/install.sh | sh
+sudo systemctl start ollama
+ollama list
+```
+✓ **Check:** `ollama list` runs without errors.
+
+> [!WARNING]
+> **Do not continue until `ollama list` works — every later step needs Ollama running.**
+
+#### Step 5 — Check Your RAM and Pick ONE Path
+Check your system RAM to choose between Path A and Path B.
+```bash
+free -h
+```
+- **PATH A — 16 GB RAM or more (recommended):** Downloads ~11 GB (`Qwen2.5-Coder-7B` coder, `Qwen2.5-Coder-1.5B` router, `DeepSeek-R1-Distill-Qwen-7B` planner + reviewer) and writes `~/.config/lathe/lathe.toml` (alternative: `lathe models preset gemma --global`). Also pull `nomic-embed-text`:
+  ```bash
+  lathe models preset qwen --global
+  ollama pull nomic-embed-text
+  ```
+- **PATH B — 8 GB RAM or no graphics card:** Pull the lightweight models, then create `~/.config/lathe/lathe.toml` **by hand** (do **NOT** use `lathe config init` and do **NOT** use `lathe models use`):
+  ```bash
+  ollama pull hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M
+  ollama pull gemma4:e2b
+  ollama pull nomic-embed-text
+  mkdir -p ~/.config/lathe
+  nano ~/.config/lathe/lathe.toml
+  ```
+  Paste this complete file into `nano` and save (`Ctrl + O`, `Enter`, then `Ctrl + X`):
+  ```toml
+  [settings]
+  mode = "single"
+
+  [roles.planner]
+  backend = "ollama"
+  model = "gemma4:e2b"
+  context_window = 8192
+
+  [roles.coder]
+  backend = "ollama"
+  model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
+  context_window = 8192
+
+  [roles.router]
+  backend = "ollama"
+  model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
+  context_window = 8192
+  ```
+✓ **Check:** `ollama list` shows the models matching your chosen path.
+
+#### Step 6 — Verify
+Verify every role displays `backend=ollama` (none may say `hf`) and check diagnostics (`HF_TOKEN` Warning is fine and optional).
+```bash
+lathe config show
+lathe doctor
+```
+✓ **Check:** `lathe config show` lists `backend=ollama` for every role and `lathe doctor` passes Python, Git, and Ollama.
+
+#### Step 7 — First Run
+Create and enter a dedicated project folder, initialize Git, launch Lathe, and type `hi` (first answer can take 30–90 s on CPU).
+```bash
+mkdir -p ~/lathe-playground && cd ~/lathe-playground
+git init -b main
+lathe
+```
+✓ **Check:** Type `hi` at the `lathe>` prompt and verify Lathe responds (type `/exit` to quit).
+
+</details>
+
+> [!CAUTION]
+> **Common Mistakes**
+> - **Running `lathe config init` and keeping its defaults:** `planner` becomes `"hf"` and Lathe errors about `HF_TOKEN` (and `coder` points to the sharded Qwen 7B repo). **Fix:** Use Path A or Path B instead.
+> - **Running `lathe models preset ...` while Ollama is closed:** Nothing gets written. **Fix:** Open Ollama, confirm `ollama list` works, and run it again.
+> - **Using `lathe models use` to fix the global config:** It only edits `./lathe.toml` in the current folder.
+> - **Using `hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF`:** Sharded, can't be pulled; use `hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M`.
+> - **Windows `"Failed to connect to Ollama at localhost"`:** Add `base_url = "http://127.0.0.1:11434"` to each role in `lathe.toml`.
+> - **Pasting several commands on one line in PowerShell:** Run one command per line.
+> - **Running PowerShell as administrator / from `C:\WINDOWS\system32`:** Use a normal PowerShell and `cd` into a project folder.
 
 ### Quick Command Reference
 
@@ -690,12 +900,16 @@ Distributed under the Apache 2.0 License. Built openly with the open-source AI c
 Get started with Lathe on your codebase with this quick step-by-step walkthrough:
 
 ### 1. Install Lathe and verify your environment
-Install the Lathe agent using `uv tool`:
+Install the Lathe agent using `uv tool` (after installing `uv`, Git, and starting Ollama — see Steps 1–6 above):
 ```bash
-uv tool install lathe-agent
+uv tool install git+https://github.com/AdityaSurse/lathe
+uv tool update-shell
 ```
-Run diagnostic checks to verify Python (>=3.11), Git, Ollama runtime, and models:
+*(Stable PyPI alternative: `uv tool install lathe-agent`.)*
+
+After completing your global configuration (Path A or Path B), run diagnostic checks to verify Python (>=3.11), Git, Ollama runtime, and models:
 ```bash
+lathe config show
 lathe doctor
 ```
 <div align="center">
