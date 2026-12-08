@@ -15,6 +15,7 @@ SLASH_COMMAND_HINTS = [
     ("/clear", "Clear the terminal screen"),
     ("/tokens", "View session token usage statistics"),
     ("/stats", "Show per-role model call metrics, latency, and tokens/sec"),
+    ("/speed", "Show time-to-first-token and tokens/sec of the last answer"),
     ("/compact", "Force compaction of conversation context"),
     ("/exit", "Exit Lathe REPL session"),
     ("/undo", "Restore the last checkpoint taken"),

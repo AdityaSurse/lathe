@@ -111,14 +111,26 @@ CHAT_STARTERS = (
     "where",
     "who",
     "when",
+    "which",
     "can you explain",
+    "could you explain",
     "explain",
     "describe",
     "tell me",
     "is there",
+    "are there",
+    "is ",
+    "are ",
+    "do ",
+    "does ",
+    "did ",
+    "can ",
+    "could ",
+    "would ",
+    "should ",
+    "will ",
     "do we",
     "help me understand",
-    "could you explain",
     "summarize",
 )
 
@@ -132,6 +144,10 @@ GREETINGS = {
     "good evening",
     "howdy",
     "sup",
+    "thanks",
+    "thank you",
+    "bye",
+    "goodbye",
 }
 
 
@@ -146,9 +162,13 @@ def classify_by_heuristics(message: str) -> TaskComplexity | None:
         return "chat"
 
     text_lower = text.lower()
+    text_clean = text_lower.strip("!?.,:; ")
 
-    # 1. Greetings and conversational queries
-    if text_lower in GREETINGS or any(text_lower.startswith(f"{g} ") for g in GREETINGS):
+    # 1. Greetings and conversational queries (no LLM needed)
+    if text_clean in GREETINGS or any(
+        text_lower.startswith(f"{g} ") or text_lower.startswith(f"{g},") or text_lower.startswith(f"{g}!")
+        for g in GREETINGS
+    ):
         return "chat"
 
     # Identify file mentions: @path/to/file or explicitly named source files
@@ -159,9 +179,11 @@ def classify_by_heuristics(message: str) -> TaskComplexity | None:
     )
     unique_files = set(at_files) | set(file_names)
 
-    # 2. Questions / explanations without modification actions -> chat
+    # 2. Short questions / explanations without modification verbs -> chat (no LLM needed)
     is_question = text.endswith("?") or any(
-        text_lower.startswith(f"{starter} ") or text_lower.startswith(f"{starter}?")
+        text_lower.startswith(starter)
+        if starter.endswith(" ")
+        else (text_lower.startswith(f"{starter} ") or text_lower.startswith(f"{starter}?"))
         for starter in CHAT_STARTERS
     )
     has_modification_verb = any(
@@ -185,10 +207,13 @@ def classify_by_heuristics(message: str) -> TaskComplexity | None:
             "redesign",
             "overhaul",
             "scaffold",
+            "rename",
+            "patch",
+            "tweak",
         )
     )
 
-    if is_question and not has_modification_verb and len(unique_files) == 0:
+    if is_question and not has_modification_verb and len(unique_files) == 0 and len(text) <= 200:
         return "chat"
 
     # 3. Strong complex heuristics
@@ -494,6 +519,11 @@ class StatsCollector:
             "reviewer": RoleStats(role="reviewer"),
             "router": RoleStats(role="router"),
         }
+        self.last_ttft_seconds: float | None = None
+        self.last_tokens_per_second: float | None = None
+        self.last_output_tokens: int | None = None
+        self.last_duration_seconds: float | None = None
+        self.last_model: str | None = None
 
     def record_call(
         self,
@@ -501,6 +531,8 @@ class StatsCollector:
         input_tokens: int,
         output_tokens: int,
         duration_s: float,
+        ttft_s: float | None = None,
+        model: str | None = None,
     ) -> None:
         """Record an LLM call invocation and update persistence."""
         role_key = role.lower()
@@ -514,6 +546,18 @@ class StatsCollector:
         r.total_tokens += max(0, input_tokens) + max(0, output_tokens)
         r.latency_seconds += max(0.0, duration_s)
         self.updated_at = datetime.now(UTC).isoformat()
+
+        if ttft_s is not None:
+            self.last_ttft_seconds = max(0.0, ttft_s)
+        self.last_output_tokens = max(0, output_tokens)
+        self.last_duration_seconds = max(0.001, duration_s)
+        self.last_tokens_per_second = (
+            self.last_output_tokens / self.last_duration_seconds
+            if self.last_output_tokens > 0
+            else 0.0
+        )
+        if model:
+            self.last_model = model
 
         with contextlib.suppress(Exception):
             self.save()
@@ -641,19 +685,25 @@ class TrackingLLMClient(LLMClient):
     ) -> AsyncIterator[StreamChunk]:
         """Stream chunks from the wrapped client while measuring tokens and latency."""
         t0 = time.perf_counter()
+        first_token_at: float | None = None
         prompt_text = "".join(m.content for m in messages)
         approx_input = max(1, len(prompt_text) // 4)
         output_parts: list[str] = []
         last_usage = None
 
         async for chunk in self.inner.chat(messages, tools=tools, stream=stream):
+            if chunk.delta or chunk.tool_call_delta:
+                if first_token_at is None:
+                    first_token_at = time.perf_counter()
             if chunk.delta:
                 output_parts.append(chunk.delta)
             if chunk.usage:
                 last_usage = chunk.usage
             yield chunk
 
-        duration_s = max(0.001, time.perf_counter() - t0)
+        end_t = time.perf_counter()
+        duration_s = max(0.001, end_t - t0)
+        ttft_s = (first_token_at - t0) if first_token_at is not None else duration_s
 
         if last_usage and last_usage.prompt_tokens > 0:
             in_toks = last_usage.prompt_tokens
@@ -662,7 +712,14 @@ class TrackingLLMClient(LLMClient):
             in_toks = approx_input
             out_toks = max(0, len("".join(output_parts)) // 4)
 
-        self.collector.record_call(self.role, in_toks, out_toks, duration_s)
+        self.collector.record_call(
+            self.role,
+            in_toks,
+            out_toks,
+            duration_s,
+            ttft_s=ttft_s,
+            model=getattr(self.inner.role_config, "model", None),
+        )
 
 
 def track_client(
@@ -795,7 +852,7 @@ class TaskRouter:
         decision = await self.classify(task)
         self.console.print(f"[dim]{decision.display_line}[/dim]")
 
-        # 1. Dual Mode (complex)
+        # 1. Dual Mode (only for "complex" tasks)
         if decision.mode == "dual":
             if dual_agent is not None:
                 return str(await dual_agent.run(task))
@@ -809,7 +866,7 @@ class TaskRouter:
             )
             return await d_agent.run(task)
 
-        # 2. Chat Mode (chat - read/search tools only)
+        # 2. Chat Mode (router model, no tools, no repo map)
         elif decision.mode == "chat":
             if chat_agent is not None:
                 return str(await chat_agent.run(task, messages=messages))
@@ -817,14 +874,15 @@ class TaskRouter:
 
             c_agent = Agent(
                 config=self.config,
-                client=self.coder_client,
-                tools=get_read_search_tools(),
+                client=self.router_client,
+                tools=ToolRegistry(),
                 workspace_root=self.workspace_root,
                 console=self.console,
+                include_repomap=False,
             )
             return await c_agent.run(task, messages=messages)
 
-        # 3. Single Mode (simple - full toolset with coder)
+        # 3. Single Mode (simple - coder only, never planner)
         else:
             if agent is not None:
                 return str(await agent.run(task, messages=messages))
@@ -848,7 +906,7 @@ def run_routed_one_shot(
     """Execute a single task using the TaskRouter in one-shot CLI mode."""
     import asyncio
 
-    from lathe.orchestrator.agent import run_one_shot
+    from lathe.orchestrator.agent import Agent, run_one_shot
     from lathe.orchestrator.dual import run_dual_one_shot
 
     active_cfg = config or load_config(require_secrets=False)
@@ -861,12 +919,20 @@ def run_routed_one_shot(
     try:
         asyncio.set_event_loop(loop)
         decision = loop.run_until_complete(router.classify(task))
+        router.console.print(f"[dim]{decision.display_line}[/dim]")
+
+        if decision.mode == "dual":
+            return run_dual_one_shot(task, auto=auto, yolo=yolo)
+        if decision.mode == "chat":
+            chat_agent = Agent(
+                config=active_cfg,
+                client=router.router_client,
+                tools=ToolRegistry(),
+                console=router.console,
+                include_repomap=False,
+            )
+            return str(loop.run_until_complete(chat_agent.run(task)))
     finally:
         loop.close()
 
-    router.console.print(f"[dim]{decision.display_line}[/dim]")
-
-    if decision.mode == "dual":
-        return run_dual_one_shot(task, auto=auto, yolo=yolo)
-    else:
-        return run_one_shot(task, auto=auto, yolo=yolo)
+    return run_one_shot(task, auto=auto, yolo=yolo)

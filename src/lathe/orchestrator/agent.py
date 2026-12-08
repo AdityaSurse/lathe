@@ -36,6 +36,9 @@ from lathe.tools.protocol import (
 from lathe.tools.registry import ToolRegistry, default_registry
 
 
+_GENERATED_SYSTEM_PROMPTS: set[str] = set()
+
+
 class Agent:
     """Core autonomous coding agent loop executing multi-step tasks."""
 
@@ -51,12 +54,14 @@ class Agent:
         max_steps: int | None = None,
         console: Console | None = None,
         self_check: bool = False,
+        include_repomap: bool = True,
     ) -> None:
         self.config = config or load_config(require_secrets=False)
         self.workspace_root = workspace_root or Path.cwd()
         self.console = console or Console()
-        self.tools = tools or default_registry
+        self.tools = tools if tools is not None else default_registry
         self.event_bus = event_bus or EventBus()
+        self.include_repomap = include_repomap
         self.max_steps: int = int(
             max_steps or getattr(self.config.settings, "max_agent_steps", 25) or 25
         )
@@ -77,6 +82,9 @@ class Agent:
         # Internal call history for loop detection: list of "tool_name:sorted_json_args"
         self._call_history: list[str] = []
         self._edited_files: set[str] = set()
+        # Cached system prompt & tool list so Ollama KV prompt cache stays valid across turns
+        self._cached_system_prompt: str | None = None
+        self._cached_tool_specs: list[ToolSpec] | None = None
 
     def _extract_mentioned_files(self, task: str) -> list[str]:
         """Extract file paths explicitly referenced in task prompt (e.g. @file)."""
@@ -103,7 +111,7 @@ class Agent:
     ) -> str:
         """Construct system prompt enriched with fallback tool instructions and dynamic repomap."""
         base_prompt = get_agent_system_prompt()
-        if protocol == "fallback":
+        if protocol == "fallback" and tool_specs:
             fallback_instructions = build_fallback_system_prompt(tool_specs)
             base_prompt = f"{base_prompt}\n\n{fallback_instructions}"
 
@@ -116,6 +124,9 @@ class Agent:
                 base_prompt = f"{base_prompt}\n\n{lathe_md_instructions}"
         except Exception:
             pass
+
+        if not self.include_repomap:
+            return base_prompt
 
         try:
             from lathe.safety.guard import check_is_project_folder
@@ -150,10 +161,12 @@ class Agent:
         tool_specs: list[ToolSpec],
         protocol: str,
     ) -> list[Message]:
-        """Construct system prompt and initial user message."""
-        system_content = self._build_system_prompt(task, tool_specs, protocol)
+        """Construct system prompt and initial user message, caching the system prefix."""
+        if self._cached_system_prompt is None:
+            self._cached_system_prompt = self._build_system_prompt(task, tool_specs, protocol)
+            _GENERATED_SYSTEM_PROMPTS.add(self._cached_system_prompt)
         return [
-            Message(role="system", content=system_content),
+            Message(role="system", content=self._cached_system_prompt),
             Message(role="user", content=task),
         ]
 
@@ -165,10 +178,12 @@ class Agent:
         """Execute the autonomous agent loop until task completion or step limit."""
         model_name = self.client.role_config.model
         protocol = get_tool_protocol_for_model(model_name)
-        tool_specs = self.tools.get_tool_specs()
+        if self._cached_tool_specs is None:
+            self._cached_tool_specs = self.tools.get_tool_specs()
+        tool_specs = self._cached_tool_specs
         ctx = self._get_tool_context()
 
-        # Initialize or append to conversation history
+        # Initialize or append to conversation history while keeping messages[0] byte-identical
         if messages is None:
             conversation_messages = self._build_initial_messages(task, tool_specs, protocol)
         else:
@@ -178,6 +193,20 @@ class Agent:
                     self._build_initial_messages(task, tool_specs, protocol)
                 )
             else:
+                if self._cached_system_prompt is None:
+                    self._cached_system_prompt = self._build_system_prompt(
+                        task, tool_specs, protocol
+                    )
+                    _GENERATED_SYSTEM_PROMPTS.add(self._cached_system_prompt)
+                if conversation_messages[0].role != "system":
+                    conversation_messages.insert(
+                        0, Message(role="system", content=self._cached_system_prompt)
+                    )
+                elif (
+                    conversation_messages[0].content != self._cached_system_prompt
+                    and conversation_messages[0].content in _GENERATED_SYSTEM_PROMPTS
+                ):
+                    conversation_messages[0].content = self._cached_system_prompt
                 conversation_messages.append(Message(role="user", content=task))
 
         step_idx = 0
@@ -190,11 +219,11 @@ class Agent:
             try:
                 from lathe.context.budget import BudgetAllocator, compact_context
 
-                coder_cfg = self.config.roles.coder
+                role_cfg = self.client.role_config
                 allocator = BudgetAllocator(
-                    context_window=coder_cfg.context_window,
-                    max_tokens=coder_cfg.max_tokens,
-                    model_name=coder_cfg.model,
+                    context_window=role_cfg.context_window,
+                    max_tokens=role_cfg.max_tokens,
+                    model_name=role_cfg.model,
                 )
                 compacted_msgs, was_compacted, _ = compact_context(
                     conversation_messages,
@@ -207,19 +236,13 @@ class Agent:
             except Exception:
                 pass
 
-            # Inject / refresh the repository map in the system prompt each turn
-            if conversation_messages and conversation_messages[0].role == "system":
-                conversation_messages[0].content = self._build_system_prompt(
-                    task, tool_specs, protocol
-                )
-
             # 1. Query LLM
             content_parts: list[str] = []
             native_tool_calls: list[ToolCall] = []
 
             try:
-                # Provide tool specs if native protocol is supported
-                passed_tools = tool_specs if protocol == "native" else None
+                # Provide tool specs if native protocol is supported and tools exist
+                passed_tools = tool_specs if (protocol == "native" and tool_specs) else None
                 async for chunk in self.client.chat(
                     conversation_messages, tools=passed_tools, stream=True
                 ):

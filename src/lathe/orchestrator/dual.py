@@ -242,21 +242,43 @@ class DualAgent:
         self.review_choice_callback = review_choice_callback
         self.enable_review = enable_review
 
-        # Initialize planner, coder, and reviewer clients
-        if planner_client is not None:
-            self.planner_client = planner_client
-        else:
-            self.planner_client = get_client("planner", config=self.config)
+        # Lazily initialize planner and reviewer clients so simple/chat tasks never touch remote planners
+        self._planner_client: LLMClient | None = planner_client
+        self._coder_client: LLMClient | None = coder_client
+        self._reviewer_client: LLMClient | None = reviewer_client
 
-        if coder_client is not None:
-            self.coder_client = coder_client
-        else:
-            self.coder_client = get_client("coder", config=self.config)
+    @property
+    def planner_client(self) -> LLMClient:
+        """Resolve planner client on first access."""
+        if self._planner_client is None:
+            self._planner_client = get_client("planner", config=self.config)
+        return self._planner_client
 
-        if reviewer_client is not None:
-            self.reviewer_client = reviewer_client
-        else:
-            self.reviewer_client = get_client("reviewer", config=self.config)
+    @planner_client.setter
+    def planner_client(self, value: LLMClient) -> None:
+        self._planner_client = value
+
+    @property
+    def coder_client(self) -> LLMClient:
+        """Resolve coder client on first access."""
+        if self._coder_client is None:
+            self._coder_client = get_client("coder", config=self.config)
+        return self._coder_client
+
+    @coder_client.setter
+    def coder_client(self, value: LLMClient) -> None:
+        self._coder_client = value
+
+    @property
+    def reviewer_client(self) -> LLMClient:
+        """Resolve reviewer client on first access."""
+        if self._reviewer_client is None:
+            self._reviewer_client = get_client("reviewer", config=self.config)
+        return self._reviewer_client
+
+    @reviewer_client.setter
+    def reviewer_client(self, value: LLMClient) -> None:
+        self._reviewer_client = value
 
     def _get_repo_map(self, task: str) -> str:
         """Extract repository map signatures for the planner prompt."""

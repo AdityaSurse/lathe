@@ -26,7 +26,7 @@ class OllamaClient(LLMClient):
         role_config: RoleConfig,
         base_url: str = DEFAULT_OLLAMA_BASE_URL,
         timeout: float = 60.0,
-        keep_alive: str = "5m",
+        keep_alive: str = "30m",
         max_retries: int = 2,
         client: httpx.AsyncClient | None = None,
     ) -> None:

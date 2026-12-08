@@ -412,3 +412,78 @@ def test_repl_home_guard_chat_only_skips_indexing(
     assert chat_calls == ["hello there"]
     assert agent_calls == []
     assert "Not in a project folder — cd into a project for full features." in console.export_text()
+
+
+def test_router_warmup_shows_status_and_sends_one_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Router warm-up runs in background with max_tokens=1 and shows 'warming up…' until done."""
+    import threading
+
+    import lathe.ui.repl as repl_mod
+    from lathe.config import LatheConfig
+    from lathe.llm.types import StreamChunk
+    from lathe.ui.status import render_status_toolbar
+
+    cfg = LatheConfig()
+    stats = SessionStats()
+    started = threading.Event()
+    allow_finish = threading.Event()
+    seen_max_tokens: list[int] = []
+
+    class FakeWarmupClient:
+        def __init__(self, role_cfg: Any) -> None:
+            self.role_config = role_cfg
+            self._preflight_done = False
+            self.max_retries = 2
+            self.timeout = 60.0
+
+        async def chat(self, _messages: Any, stream: bool = True) -> Any:
+            seen_max_tokens.append(self.role_config.max_tokens)
+            started.set()
+            allow_finish.wait(timeout=2.0)
+            yield StreamChunk(delta="hi", done=True)
+
+    monkeypatch.setattr(
+        "lathe.llm.factory.get_client",
+        lambda role_cfg, config=None: FakeWarmupClient(role_cfg),
+    )
+
+    thread = repl_mod._start_router_warmup(cfg, stats)
+    assert started.wait(timeout=2.0)
+    assert stats.status_message == "warming up…"
+    toolbar = render_status_toolbar(cfg, stats)
+    assert "warming up…" in toolbar.value
+
+    allow_finish.set()
+    thread.join(timeout=2.0)
+    assert seen_max_tokens == [1]
+    assert stats.status_message is None
+
+
+def test_speed_slash_command() -> None:
+    """/speed displays TTFT and tokens/sec of the last answer (or empty-state hint)."""
+    from lathe.config import LatheConfig
+    from lathe.orchestrator.router import StatsCollector, set_stats_collector
+    from lathe.ui.commands import handle_speed
+
+    cfg = LatheConfig()
+    stats = SessionStats()
+    set_stats_collector(StatsCollector(session_id="speed_empty"))
+
+    console_empty = Console(record=True, width=100)
+    assert handle_speed([], cfg, stats, console_empty) is True
+    assert "No answer speed metrics recorded yet" in console_empty.export_text()
+
+    stats.record_answer_speed(
+        ttft_s=0.145,
+        tokens_per_second=48.3,
+        output_tokens=120,
+        duration_s=2.48,
+        model="gemma4:e2b",
+    )
+    console_val = Console(record=True, width=100)
+    assert handle_speed([], cfg, stats, console_val) is True
+    out = console_val.export_text()
+    assert "Last Answer Speed" in out
+    assert "145 ms" in out
+    assert "48.3 tok/s" in out
+    assert "gemma4:e2b" in out

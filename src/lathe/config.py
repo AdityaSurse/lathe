@@ -47,7 +47,7 @@ class RoleConfig(BaseModel):
     backend: BackendType
     model: str
     temperature: float = Field(default=0.2, ge=0.0, le=2.0)
-    max_tokens: int = Field(default=4096, gt=0)
+    max_tokens: int = Field(default=2048, gt=0)
     context_window: int = Field(default=8192, gt=0)
     base_url: str | None = None
     provider: str = "auto"
@@ -62,7 +62,7 @@ class RolesConfig(BaseModel):
             backend="ollama",
             model="hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M",
             temperature=0.6,
-            max_tokens=8192,
+            max_tokens=1536,
             context_window=8192,
         )
     )
@@ -71,7 +71,7 @@ class RolesConfig(BaseModel):
             backend="ollama",
             model="hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M",
             temperature=0.2,
-            max_tokens=4096,
+            max_tokens=2048,
             context_window=8192,
         )
     )
@@ -81,7 +81,7 @@ class RolesConfig(BaseModel):
             backend="ollama",
             model="hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M",
             temperature=0.0,
-            max_tokens=1024,
+            max_tokens=512,
             context_window=8192,
         )
     )
@@ -146,6 +146,12 @@ class McpConfig(BaseModel):
     servers: dict[str, McpServerConfig] = Field(default_factory=dict)
 
 
+class PerformanceConfig(BaseModel):
+    """Performance and Ollama model keep-alive settings."""
+
+    keep_alive: str = "30m"
+
+
 class LatheConfig(BaseModel):
     """Root configuration object merging settings and multi-model roles."""
 
@@ -154,6 +160,7 @@ class LatheConfig(BaseModel):
     embeddings: EmbeddingsConfig = Field(default_factory=EmbeddingsConfig)
     project: ProjectConfig = Field(default_factory=ProjectConfig)
     mcp: McpConfig = Field(default_factory=McpConfig)
+    performance: PerformanceConfig = Field(default_factory=PerformanceConfig)
 
     def get_reviewer(self) -> RoleConfig:
         """Shortcut to get the reviewer configuration."""
@@ -276,7 +283,11 @@ def load_config(
     source_file = "defaults"
 
     # 1. Global config (~/.config/lathe/lathe.toml)
-    if g_path.is_file():
+    try:
+        has_global = g_path.is_file()
+    except OSError:
+        has_global = False
+    if has_global:
         source_file = str(g_path)
         try:
             with open(g_path, "rb") as f:
@@ -335,14 +346,14 @@ blocked_commands = [
 backend = "ollama"             # "ollama" | "hf" | "openai_compat"
 model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
 temperature = 0.6
-max_tokens = 8192
+max_tokens = 1536
 context_window = 8192
 
 [roles.coder]
 backend = "ollama"
 model = "hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M"
 temperature = 0.2
-max_tokens = 4096
+max_tokens = 2048
 context_window = 8192
 
 # [roles.reviewer]
@@ -350,15 +361,18 @@ context_window = 8192
 # backend = "ollama"
 # model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
 # temperature = 0.2
-# max_tokens = 4096
+# max_tokens = 1536
 # context_window = 8192
 
 [roles.router]
 backend = "ollama"
 model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
 temperature = 0.0
-max_tokens = 1024
+max_tokens = 512
 context_window = 8192
+
+[performance]
+keep_alive = "30m"
 """
 
 

@@ -272,6 +272,54 @@ def handle_stats(
     return True
 
 
+def handle_speed(
+    args: list[str],
+    config: LatheConfig,
+    stats: SessionStats,
+    console: Console,
+) -> bool:
+    """Show time-to-first-token and tokens/sec of the most recent answer."""
+    ttft_s = stats.last_ttft_seconds
+    tps = stats.last_tokens_per_second
+    out_tokens = stats.last_output_tokens
+    duration_s = stats.last_duration_seconds
+    model_name = stats.last_model
+
+    if ttft_s is None or tps is None:
+        from lathe.orchestrator.router import get_stats_collector
+
+        collector = get_stats_collector()
+        ttft_s = collector.last_ttft_seconds
+        tps = collector.last_tokens_per_second
+        out_tokens = collector.last_output_tokens
+        duration_s = collector.last_duration_seconds
+        model_name = collector.last_model
+
+    if ttft_s is None or tps is None:
+        console.print("[dim]No answer speed metrics recorded yet. Ask a question first.[/dim]")
+        return True
+
+    table = Table(
+        title="Last Answer Speed",
+        title_style="bold cyan",
+        border_style="bright_blue",
+    )
+    table.add_column("Metric", style="bold", width=24)
+    table.add_column("Value", justify="right", width=22)
+
+    table.add_row("Time to first token", f"{ttft_s * 1000:.0f} ms ({ttft_s:.2f} s)")
+    table.add_row("Tokens / sec", f"{tps:.1f} tok/s")
+    if out_tokens is not None:
+        table.add_row("Output tokens", f"{out_tokens:,}")
+    if duration_s is not None:
+        table.add_row("Total time", f"{duration_s:.2f} s")
+    if model_name:
+        table.add_row("Model", model_name)
+
+    console.print(table)
+    return True
+
+
 def handle_clear(
     args: list[str],
     config: LatheConfig,
@@ -633,6 +681,14 @@ registry.register(
         description="Show per-role model metrics, latency, and tokens/sec",
         usage="/stats",
         handler=handle_stats,
+    )
+)
+registry.register(
+    SlashCommand(
+        name="/speed",
+        description="Show time-to-first-token and tokens/sec of the last answer",
+        usage="/speed",
+        handler=handle_speed,
     )
 )
 registry.register(

@@ -41,30 +41,49 @@ async def _stream_chat_turn(
     """Stream assistant generation into live Markdown display with metrics."""
     accumulated_text = ""
     start_time = time.perf_counter()
+    first_token_at: float | None = None
     terminal_usage = None
 
     try:
         with Live(Markdown(""), refresh_per_second=15, console=console) as live:
             async for chunk in client.chat(messages, stream=True):
                 if chunk.delta:
+                    if first_token_at is None:
+                        first_token_at = time.perf_counter()
                     accumulated_text += chunk.delta
                     live.update(Markdown(accumulated_text))
                 if chunk.done and chunk.usage:
                     terminal_usage = chunk.usage
 
         elapsed = time.perf_counter() - start_time
+        ttft_s = (first_token_at - start_time) if first_token_at is not None else elapsed
         stats.add_usage(terminal_usage)
 
         if terminal_usage and terminal_usage.completion_tokens > 0:
             tokens = terminal_usage.completion_tokens
             speed = tokens / elapsed if elapsed > 0 else 0.0
+            stats.record_answer_speed(
+                ttft_s=ttft_s,
+                tokens_per_second=speed,
+                output_tokens=tokens,
+                duration_s=elapsed,
+                model=client.role_config.model,
+            )
             console.print(
                 f"\n[dim]─── {tokens} tokens in {elapsed:.2f}s "
                 f"({speed:.1f} tok/s) · {client.role_config.model} ───[/dim]\n"
             )
         elif accumulated_text:
+            approx_toks = max(1, len(accumulated_text) // 4)
             word_count = len(accumulated_text.split())
             speed = word_count / elapsed if elapsed > 0 else 0.0
+            stats.record_answer_speed(
+                ttft_s=ttft_s,
+                tokens_per_second=approx_toks / elapsed if elapsed > 0 else 0.0,
+                output_tokens=approx_toks,
+                duration_s=elapsed,
+                model=client.role_config.model,
+            )
             console.print(
                 f"\n[dim]─── ~{word_count} words in {elapsed:.2f}s "
                 f"({speed:.1f} w/s) · {client.role_config.model} ───[/dim]\n"
@@ -92,7 +111,7 @@ def _start_background_indexing(
     import threading
 
     def _worker() -> None:
-        stats.status_message = "indexing…"
+        stats.begin_status("index", "indexing…")
         try:
             with contextlib.suppress(Exception):
                 from lathe.context.repomap import RepoMap
@@ -105,9 +124,50 @@ def _start_background_indexing(
 
                 CodeIndex(workspace_root=workspace_root).refresh()
         finally:
-            stats.status_message = None
+            stats.end_status("index")
 
     thread = threading.Thread(target=_worker, name="lathe-bg-index", daemon=True)
+    thread.start()
+    return thread
+
+
+def _start_router_warmup(
+    config: LatheConfig,
+    stats: SessionStats,
+) -> Any:
+    """Warm up the router model in a background thread with a 1-token request."""
+    import threading
+
+    def _worker() -> None:
+        stats.begin_status("warmup", "warming up…")
+        try:
+            from lathe.llm.factory import get_client
+
+            warmup_role = config.roles.router.model_copy(update={"max_tokens": 1})
+            client = get_client(warmup_role, config=config)
+            if hasattr(client, "_preflight_done"):
+                client._preflight_done = True
+            if hasattr(client, "max_retries"):
+                client.max_retries = 0
+            if hasattr(client, "timeout"):
+                client.timeout = 5.0
+
+            async def _ping() -> None:
+                async for _ in client.chat([Message(role="user", content="hi")], stream=True):
+                    pass
+
+            loop = asyncio.new_event_loop()
+            try:
+                with contextlib.suppress(Exception):
+                    loop.run_until_complete(_ping())
+            finally:
+                loop.close()
+        except Exception:
+            pass
+        finally:
+            stats.end_status("warmup")
+
+    thread = threading.Thread(target=_worker, name="lathe-router-warmup", daemon=True)
     thread.start()
     return thread
 
@@ -206,6 +266,9 @@ def run_repl(
     # Print startup banner
     print_startup_banner(active_config, console=console)
 
+    # Warm up the router model in a background thread right after the banner
+    _start_router_warmup(active_config, stats)
+
     # Check if any role requires HF_TOKEN without it set
     from lathe.llm.preflight import PreflightSetupError, check_hf_token_or_recover
 
@@ -245,17 +308,27 @@ def run_repl(
     )
 
     # Instantiate Agents and attach rich terminal event UI
+    from lathe.llm.factory import get_client
     from lathe.orchestrator.agent import Agent
     from lathe.orchestrator.dual import DualAgent
-    from lathe.orchestrator.router import TaskRouter, get_read_search_tools, get_stats_collector
+    from lathe.orchestrator.router import TaskRouter, get_stats_collector, track_client
+    from lathe.tools.registry import ToolRegistry
     from lathe.ui.agent_view import TerminalAgentUI
 
     stats_collector = get_stats_collector(
         session_id=checkpoint_mgr.session_id, workspace_root=Path.cwd()
     )
 
+    coder_client = track_client(
+        get_client("coder", config=active_config), "coder", stats_collector
+    )
+    chat_client = track_client(
+        get_client("router", config=active_config), "router", stats_collector
+    )
+
     agent = Agent(
         config=active_config,
+        client=coder_client,
         permission_engine=permission_engine,
         checkpoint_manager=checkpoint_mgr,
         workspace_root=Path.cwd(),
@@ -263,6 +336,7 @@ def run_repl(
     )
     dual_agent = DualAgent(
         config=active_config,
+        coder_client=coder_client,
         permission_engine=permission_engine,
         checkpoint_manager=checkpoint_mgr,
         workspace_root=Path.cwd(),
@@ -271,14 +345,18 @@ def run_repl(
     )
     chat_agent = Agent(
         config=active_config,
-        tools=get_read_search_tools(),
+        client=chat_client,
+        tools=ToolRegistry(),
         permission_engine=permission_engine,
         checkpoint_manager=checkpoint_mgr,
         workspace_root=Path.cwd(),
         console=console,
+        include_repomap=False,
     )
     router = TaskRouter(
         config=active_config,
+        router_client=chat_client,
+        coder_client=coder_client,
         workspace_root=Path.cwd(),
         console=console,
         stats_collector=stats_collector,
@@ -407,6 +485,15 @@ def run_repl(
 
             task = loop.create_task(coro)
             loop.run_until_complete(task)
+
+            if stats_collector.last_ttft_seconds is not None:
+                stats.record_answer_speed(
+                    ttft_s=stats_collector.last_ttft_seconds,
+                    tokens_per_second=stats_collector.last_tokens_per_second,
+                    output_tokens=stats_collector.last_output_tokens,
+                    duration_s=stats_collector.last_duration_seconds,
+                    model=stats_collector.last_model,
+                )
 
             # Auto-save session state to .lathe/sessions/<session_id>/
             with contextlib.suppress(Exception):
