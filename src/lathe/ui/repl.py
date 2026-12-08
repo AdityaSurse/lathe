@@ -83,6 +83,35 @@ async def _stream_chat_turn(
         return None
 
 
+def _start_background_indexing(
+    workspace_root: Path,
+    config: LatheConfig,
+    stats: SessionStats,
+) -> Any:
+    """Build the repo map and semantic index in a background daemon thread."""
+    import threading
+
+    def _worker() -> None:
+        stats.status_message = "indexing…"
+        try:
+            with contextlib.suppress(Exception):
+                from lathe.context.repomap import RepoMap
+
+                budget = getattr(config.settings, "repomap_token_budget", 2048)
+                RepoMap(workspace_root=workspace_root, token_budget=budget).get_repo_map()
+
+            with contextlib.suppress(Exception):
+                from lathe.context.index import CodeIndex
+
+                CodeIndex(workspace_root=workspace_root).refresh()
+        finally:
+            stats.status_message = None
+
+    thread = threading.Thread(target=_worker, name="lathe-bg-index", daemon=True)
+    thread.start()
+    return thread
+
+
 def run_repl(
     config: LatheConfig | None = None,
     auto: bool = False,
@@ -189,11 +218,13 @@ def run_repl(
     from lathe.safety.guard import check_is_project_folder
 
     is_proj, guard_msg = check_is_project_folder(Path.cwd())
+    chat_only = not is_proj
     if not is_proj:
         console.print(
             f"[yellow]{guard_msg or 'Not in a project folder — cd into a project for full features.'}[/yellow]\n"
         )
-        active_config.settings.mode = "single"
+    else:
+        _start_background_indexing(Path.cwd(), active_config, stats)
 
     # Determine permission engine mode
     mode = PermissionMode.DEFAULT
@@ -353,7 +384,9 @@ def run_repl(
             asyncio.set_event_loop(loop)
             current_mode = getattr(active_config.settings, "mode", "auto")
 
-            if current_mode == "dual":
+            if chat_only:
+                coro = chat_agent.run(line, messages=messages)
+            elif current_mode == "dual":
                 coro = dual_agent.run(line)
             elif current_mode == "single":
                 coro = agent.run(line, messages=messages)
