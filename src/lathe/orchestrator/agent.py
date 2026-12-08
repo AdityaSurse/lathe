@@ -502,6 +502,9 @@ def run_one_shot(
 
     active_config = config or load_config(require_secrets=False)
     console = Console()
+    from lathe.llm.preflight import check_hf_token_or_recover
+
+    check_hf_token_or_recover(active_config, role_names=["coder"], console=console)
     workspace = Path.cwd()
 
     # Determine permission mode

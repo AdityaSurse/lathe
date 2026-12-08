@@ -5,22 +5,33 @@ from typing import Any
 import httpx
 
 from lathe.config import LatheConfig, load_config
+from lathe.llm.preflight import (
+    DEFAULT_OLLAMA_BASE_URL,
+    get_localhost_fallback_url,
+    resolve_ollama_base_url,
+)
 from lathe.models.ram import format_bytes
 
 
 def _models_match(model_a: str, model_b: str) -> bool:
     """Check if two model identifiers refer to the same model."""
-    a = model_a.strip().lower()
-    b = model_b.strip().lower()
-    if a == b:
-        return True
-    if a.startswith("hf.co/") and a[6:] == b:
-        return True
-    return bool(b.startswith("hf.co/") and b[6:] == a)
+
+    def _variants(name: str) -> set[str]:
+        n = name.strip().lower()
+        vals = {n}
+        if n.startswith("hf.co/"):
+            vals.add(n[6:])
+        if ":" not in n:
+            vals.add(f"{n}:latest")
+            if n.startswith("hf.co/"):
+                vals.add(f"{n[6:]}:latest")
+        return vals
+
+    return bool(_variants(model_a) & _variants(model_b))
 
 
 async def get_local_ollama_models(
-    base_url: str = "http://localhost:11434",
+    base_url: str = DEFAULT_OLLAMA_BASE_URL,
     client: httpx.AsyncClient | None = None,
     config: LatheConfig | None = None,
 ) -> list[dict[str, Any]]:
@@ -28,11 +39,25 @@ async def get_local_ollama_models(
     cfg = config or load_config(require_secrets=False)
     owns_client = client is None
     http_client = client or httpx.AsyncClient(timeout=10.0)
+    resolved = resolve_ollama_base_url(base_url)
+    urls_to_try = [resolved]
+    fallback = get_localhost_fallback_url(resolved)
+    if fallback and fallback not in urls_to_try:
+        urls_to_try.append(fallback)
 
     try:
-        url = f"{base_url.rstrip('/')}/api/tags"
-        resp = await http_client.get(url)
-        if resp.status_code != 200:
+        resp = None
+        for idx, target_base in enumerate(urls_to_try):
+            url = f"{target_base.rstrip('/')}/api/tags"
+            try:
+                resp = await http_client.get(url)
+                break
+            except (httpx.ConnectError, httpx.TimeoutException):
+                if idx < len(urls_to_try) - 1:
+                    continue
+                raise
+
+        if resp is None or resp.status_code != 200:
             return []
 
         data = resp.json()

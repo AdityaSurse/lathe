@@ -67,3 +67,74 @@ def test_lathe_dual_option_in_cli_help() -> None:
     assert "--dual" in res.stdout
     assert "--auto" in res.stdout
     assert "--yolo" in res.stdout
+
+
+def test_lathe_doctor_url_logic_and_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    """lathe doctor uses default 127.0.0.1, respects OLLAMA_HOST, retries localhost, and prints URL."""
+    import httpx
+
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+
+    # 1. Default URL 127.0.0.1:11434 when reachable
+    seen: list[str] = []
+
+    class OkClient:
+        def __init__(self, timeout: float = 2.0) -> None:
+            pass
+
+        def get(self, url: str, timeout: float = 2.0) -> httpx.Response:
+            seen.append(url)
+            return httpx.Response(200, json={"models": [{"name": "gemma4:e2b"}]})
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr("lathe.llm.preflight.httpx.Client", OkClient)
+    res_ok = runner.invoke(app, ["doctor"])
+    assert res_ok.exit_code == 0
+    assert seen == ["http://127.0.0.1:11434/api/tags"]
+    assert "127.0.0.1:11434" in res_ok.stdout
+
+    # 2. OLLAMA_HOST=localhost:11434 retries once with 127.0.0.1 and prints tried URLs
+    monkeypatch.setenv("OLLAMA_HOST", "localhost:11434")
+    seen_fallback: list[str] = []
+
+    class FakeClient:
+        def __init__(self, timeout: float = 2.0) -> None:
+            pass
+
+        def get(self, url: str, timeout: float = 2.0) -> httpx.Response:
+            seen_fallback.append(url)
+            if "localhost" in url:
+                raise httpx.ConnectError("localhost refused")
+            return httpx.Response(200, json={"models": [{"name": "gemma4:e2b"}]})
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr("lathe.llm.preflight.httpx.Client", FakeClient)
+    res_fb = runner.invoke(app, ["doctor"])
+    assert res_fb.exit_code == 0
+    assert seen_fallback == [
+        "http://localhost:11434/api/tags",
+        "http://127.0.0.1:11434/api/tags",
+    ]
+    assert "127.0.0.1:11434" in res_fb.stdout
+
+    # 3. Unreachable prints tried URL clearly
+    class FailingClient:
+        def __init__(self, timeout: float = 2.0) -> None:
+            pass
+
+        def get(self, url: str, timeout: float = 2.0) -> httpx.Response:
+            raise httpx.ConnectError("connection refused")
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    monkeypatch.setattr("lathe.llm.preflight.httpx.Client", FailingClient)
+    res_fail = runner.invoke(app, ["doctor"])
+    assert res_fail.exit_code == 0
+    assert "Not reachable" in res_fail.stdout
+    assert "127.0.0.1:11434" in res_fail.stdout

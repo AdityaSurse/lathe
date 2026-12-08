@@ -46,6 +46,14 @@ class HFClient(LLMClient):
         """Return the injected test client or instantiate a fresh AsyncInferenceClient."""
         if self._custom_client is not None:
             return self._custom_client
+        if not self.token:
+            raise LLMError(
+                "HF_TOKEN is not set for backend='hf'. "
+                "Switch that role to the lite local model or run `lathe setup`."
+            )
+        from lathe.llm.preflight import silence_hf_warnings
+
+        silence_hf_warnings()
         from huggingface_hub import AsyncInferenceClient
 
         return AsyncInferenceClient(

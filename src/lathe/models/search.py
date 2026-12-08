@@ -37,6 +37,9 @@ def search_gguf_repos(
     api: Any | None = None,
 ) -> list[GGUFRepoResult]:
     """Search Hugging Face Hub for GGUF models, sorting by downloads."""
+    from lathe.llm.preflight import silence_hf_warnings
+
+    silence_hf_warnings()
     from huggingface_hub import HfApi
 
     client = api or HfApi(token=token)

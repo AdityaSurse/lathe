@@ -6,6 +6,7 @@ import re
 import httpx
 from rich.console import Console
 
+from lathe.llm.preflight import DEFAULT_OLLAMA_BASE_URL, resolve_ollama_base_url
 from lathe.models.capabilities import CapabilityProtocol, save_capability
 
 TOOL_TEST_SPEC = {
@@ -53,11 +54,12 @@ def _contains_valid_add_call(text: str) -> bool:
 
 async def probe_model(
     model: str,
-    base_url: str = "http://localhost:11434",
+    base_url: str = DEFAULT_OLLAMA_BASE_URL,
     client: httpx.AsyncClient | None = None,
     console: Console | None = None,
 ) -> CapabilityProtocol:
     """Probe whether model supports native tool calls, JSON fallback, or neither."""
+    base_url = resolve_ollama_base_url(base_url)
     owns_client = client is None
     http_client = client or httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0))
 

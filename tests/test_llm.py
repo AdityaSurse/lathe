@@ -260,8 +260,12 @@ async def test_ollama_timeout_and_retry() -> None:
         assert res.content == "Recovered!"
 
 
-def test_factory_get_client() -> None:
+def test_factory_get_client(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify factory builds appropriate client classes from role strings."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr("lathe.config.get_global_config_path", lambda: tmp_path / "global.toml")
+    monkeypatch.chdir(tmp_path)
+
     coder_client = get_client("coder")
     assert isinstance(coder_client, OllamaClient)
     assert "Qwen2.5-Coder-7B" in coder_client.role_config.model
@@ -274,8 +278,11 @@ def test_factory_get_client() -> None:
         get_client("wizard")  # type: ignore[arg-type]
 
 
-def test_cli_ask_command(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cli_ask_command(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """Test `lathe ask` command using a mocked stream."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr("lathe.config.get_global_config_path", lambda: tmp_path / "global.toml")
+    monkeypatch.chdir(tmp_path)
 
     async def mock_chat(
         self: Any,
@@ -302,3 +309,255 @@ def test_cli_ask_command(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "Hello world!" in res.stdout
     assert "tokens in" in res.stdout
     assert "tokens/sec" in res.stdout
+
+
+# --- Self-Healing Setup & Ollama URL Tests ---
+
+
+def test_ollama_url_resolution_and_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify default 127.0.0.1:11434 URL, OLLAMA_HOST normalization, and localhost fallback."""
+    from lathe.llm.preflight import get_localhost_fallback_url, resolve_ollama_base_url
+
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    assert resolve_ollama_base_url() == "http://127.0.0.1:11434"
+
+    monkeypatch.setenv("OLLAMA_HOST", "127.0.0.1:11435/")
+    assert resolve_ollama_base_url() == "http://127.0.0.1:11435"
+
+    monkeypatch.setenv("OLLAMA_HOST", "http://my-ollama:11434/")
+    assert resolve_ollama_base_url() == "http://my-ollama:11434"
+
+    assert get_localhost_fallback_url("http://localhost:11434") == "http://127.0.0.1:11434"
+    assert get_localhost_fallback_url("http://127.0.0.1:11434") is None
+
+    cfg = RoleConfig(backend="ollama", model="qwen2.5-coder:1.5b")
+    client = OllamaClient(role_config=cfg)
+    assert client.base_url == "http://127.0.0.1:11434"
+
+
+@pytest.mark.asyncio
+async def test_ollama_localhost_retries_once_with_127() -> None:
+    """If request to localhost fails with ConnectError, OllamaClient retries once with 127.0.0.1."""
+    seen_hosts: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_hosts.append(str(request.url))
+        if request.url.host == "localhost":
+            raise httpx.ConnectError("localhost refused")
+        line = json.dumps(
+            {
+                "model": "m",
+                "message": {"role": "assistant", "content": "OK via 127"},
+                "done": True,
+            }
+        )
+        return httpx.Response(200, content=(line + "\n").encode("utf-8"))
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as mock_http:
+        role_cfg = RoleConfig(backend="ollama", model="m", base_url="http://localhost:11434")
+        client = OllamaClient(role_config=role_cfg, client=mock_http, max_retries=0)
+        res = await client.complete([Message(role="user", content="ping")])
+
+    assert res.content == "OK via 127"
+    assert seen_hosts == [
+        "http://localhost:11434/api/chat",
+        "http://127.0.0.1:11434/api/chat",
+    ]
+    assert client.base_url == "http://127.0.0.1:11434"
+
+
+def test_preflight_ollama_not_running_interactive_and_non_tty() -> None:
+    """Preflight offers to start Ollama in TTY, and fails without prompting in non-TTY."""
+    from io import StringIO
+    from rich.console import Console
+    from lathe.llm.preflight import PreflightSetupError, ensure_ollama_and_model_ready
+
+    # Non-TTY must never prompt and must print OS manual instructions
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False)
+    with pytest.raises(PreflightSetupError, match="Ollama isn't running"):
+        ensure_ollama_and_model_ready(
+            model="gemma4:e2b",
+            console=con,
+            interactive_override=False,
+            probe_fn=lambda **kw: (False, "http://127.0.0.1:11434", ["http://127.0.0.1:11434"], [], "refused"),
+        )
+
+    # Interactive: accept start -> polls -> succeeds
+    calls = {"probe": 0, "started": 0}
+
+    def fake_probe(**kw: Any) -> Any:
+        calls["probe"] += 1
+        if calls["probe"] == 1:
+            return (False, "http://127.0.0.1:11434", ["http://127.0.0.1:11434"], [], "refused")
+        return (
+            True,
+            "http://127.0.0.1:11434",
+            ["http://127.0.0.1:11434"],
+            [{"name": "gemma4:e2b"}],
+            "",
+        )
+
+    def fake_start(**kw: Any) -> tuple[bool, str]:
+        calls["started"] += 1
+        return (True, "http://127.0.0.1:11434")
+
+    prompts: list[str] = []
+    active_url = ensure_ollama_and_model_ready(
+        model="gemma4:e2b",
+        console=Console(file=StringIO()),
+        interactive_override=True,
+        confirm_fn=lambda q: prompts.append(q) or True,
+        probe_fn=fake_probe,
+        start_fn=fake_start,
+    )
+    assert active_url == "http://127.0.0.1:11434"
+    assert calls["started"] == 1
+    assert any("Ollama isn't running. Start it now?" in p for p in prompts)
+
+
+def test_start_ollama_daemon_os_commands(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify OS-specific Ollama launch commands for macOS, Windows, and Linux."""
+    from lathe.llm.preflight import start_ollama_daemon
+
+    launched: list[list[str]] = []
+
+    class DummyPopen:
+        def __init__(self, cmd: list[str], **kwargs: Any) -> None:
+            launched.append(cmd)
+
+    monkeypatch.setattr("lathe.llm.preflight.subprocess.Popen", DummyPopen)
+
+    # macOS
+    ok, _ = start_ollama_daemon(
+        platform_name="darwin",
+        sleep_fn=lambda _: None,
+        probe_fn=lambda **kw: (True, "http://127.0.0.1:11434", [], [], ""),
+    )
+    assert ok is True
+    assert launched[-1] == ["open", "-a", "Ollama"]
+
+    # Windows with ollama app.exe present
+    app_exe = tmp_path / "Programs" / "Ollama" / "ollama app.exe"
+    app_exe.parent.mkdir(parents=True)
+    app_exe.write_text("exe")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    ok, _ = start_ollama_daemon(
+        platform_name="win32",
+        sleep_fn=lambda _: None,
+        probe_fn=lambda **kw: (True, "http://127.0.0.1:11434", [], [], ""),
+    )
+    assert ok is True
+    assert launched[-1] == [str(app_exe)]
+
+    # Windows without ollama app.exe falls back to ollama serve
+    app_exe.unlink()
+    ok, _ = start_ollama_daemon(
+        platform_name="win32",
+        sleep_fn=lambda _: None,
+        probe_fn=lambda **kw: (True, "http://127.0.0.1:11434", [], [], ""),
+    )
+    assert ok is True
+    assert launched[-1] == ["ollama", "serve"]
+
+    # Linux systemctl fails -> falls back to ollama serve
+    class DummyRes:
+        returncode = 1
+
+    monkeypatch.setattr("lathe.llm.preflight.subprocess.run", lambda *a, **kw: DummyRes())
+    ok, _ = start_ollama_daemon(
+        platform_name="linux",
+        sleep_fn=lambda _: None,
+        probe_fn=lambda **kw: (True, "http://127.0.0.1:11434", [], [], ""),
+    )
+    assert ok is True
+    assert launched[-1] == ["ollama", "serve"]
+
+
+def test_preflight_missing_model_prompt_and_sharded_guard() -> None:
+    """Missing model offers download on Y, prints ollama pull on N, and guards sharded GGUF."""
+    from io import StringIO
+    from rich.console import Console
+    from lathe.llm.preflight import ensure_ollama_and_model_ready
+
+    probe_empty = lambda **kw: (True, "http://127.0.0.1:11434", ["http://127.0.0.1:11434"], [], "")
+
+    # Decline download -> ModelNotFoundError with exact `ollama pull`
+    buf_no = StringIO()
+    with pytest.raises(ModelNotFoundError) as exc_no:
+        ensure_ollama_and_model_ready(
+            model="gemma4:e2b",
+            console=Console(file=buf_no),
+            interactive_override=True,
+            confirm_fn=lambda _: False,
+            probe_fn=probe_empty,
+        )
+    assert "ollama pull gemma4:e2b" in buf_no.getvalue()
+    assert "ollama pull gemma4:e2b" in exc_no.value.suggestion
+
+    # Accept download -> invokes pull_fn; sharded error triggers bartowski suggestion
+    sharded_name = "hf.co/upstream/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M"
+    buf_shard = StringIO()
+
+    def failing_pull(_m: str, _u: str) -> None:
+        raise RuntimeError("This tag is a sharded GGUF and cannot be pulled directly")
+
+    with pytest.raises(ModelNotFoundError) as exc_shard:
+        ensure_ollama_and_model_ready(
+            model=sharded_name,
+            console=Console(file=buf_shard),
+            interactive_override=True,
+            confirm_fn=lambda _: True,
+            probe_fn=probe_empty,
+            pull_fn=failing_pull,
+        )
+    assert "hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M" in exc_shard.value.suggestion
+    assert "bartowski" in buf_shard.getvalue()
+
+
+def test_hf_missing_token_recovery_switches_to_lite(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Missing HF_TOKEN offers switching HF role to lite local model without hard ConfigError."""
+    from io import StringIO
+    from rich.console import Console
+    from lathe.config import LatheConfig, RolesConfig
+    from lathe.llm.preflight import PreflightSetupError, check_hf_token_or_recover, silence_hf_warnings
+
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    monkeypatch.delenv("HUGGING_FACE_HUB_TOKEN", raising=False)
+    monkeypatch.chdir(tmp_path)
+
+    global_toml = tmp_path / "global_lathe.toml"
+    cfg = LatheConfig(
+        roles=RolesConfig(planner=RoleConfig(backend="hf", model="deepseek-ai/DeepSeek-R1"))
+    )
+
+    # Non-TTY never prompts and gives recovery instruction
+    with pytest.raises(PreflightSetupError, match="lathe setup"):
+        check_hf_token_or_recover(
+            cfg,
+            console=Console(file=StringIO()),
+            target_config_path=global_toml,
+            interactive_override=False,
+        )
+
+    # Interactive choice "1" switches planner to lite local Ollama model and persists it
+    ok = check_hf_token_or_recover(
+        cfg,
+        console=Console(file=StringIO()),
+        target_config_path=global_toml,
+        interactive_override=True,
+        choice_fn=lambda _: "1",
+    )
+    assert ok is True
+    assert cfg.roles.planner.backend == "ollama"
+    assert cfg.roles.planner.model == "gemma4:e2b"
+    assert cfg.roles.planner.context_window == 8192
+    assert 'model = "gemma4:e2b"' in global_toml.read_text(encoding="utf-8")
+
+    # Warning suppression env vars
+    silence_hf_warnings()
+    import os
+
+    assert os.environ.get("HF_HUB_DISABLE_SYMLINKS_WARNING") == "1"
+    assert os.environ.get("HF_HUB_DISABLE_PROGRESS_BARS") == "1"

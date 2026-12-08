@@ -98,7 +98,7 @@ class OllamaEmbedder(BaseEmbedder):
     def __init__(
         self,
         model: str = "nomic-embed-text",
-        base_url: str = "http://localhost:11434",
+        base_url: str = "http://127.0.0.1:11434",
     ) -> None:
         self.model = model
         self.base_url = base_url.rstrip("/")
@@ -193,6 +193,9 @@ class HFEmbedder(BaseEmbedder):
         import numpy as np
 
         try:
+            from lathe.llm.preflight import silence_hf_warnings
+
+            silence_hf_warnings()
             from huggingface_hub import InferenceClient
 
             client = InferenceClient(model=self.model, token=self.token)
@@ -238,7 +241,9 @@ def create_embedder(config: EmbeddingsConfig) -> BaseEmbedder:
     """Factory creating an embedder instance according to EmbeddingsConfig."""
     provider = config.provider.lower()
     if provider == "ollama":
-        base_url = config.base_url or "http://localhost:11434"
+        from lathe.llm.preflight import resolve_ollama_base_url
+
+        base_url = resolve_ollama_base_url(config.base_url)
         return OllamaEmbedder(model=config.model, base_url=base_url)
     elif provider == "sentence-transformers":
         return SentenceTransformersEmbedder(model_name=config.model)
