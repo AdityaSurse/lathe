@@ -627,6 +627,7 @@ Lathe includes curated out-of-the-box presets for local open-source models:
 | **`qwen`** *(Default)* | `Qwen2.5-Coder-7B (Q4)` | `Qwen2.5-Coder-1.5B (Q4)` | `DeepSeek-R1-Distill-7B (Q4)` | **~6.0 GB RAM** | 16GB+ Apple Silicon / RTX 3060+ |
 | **`gemma`** *(Google)* | `gemma4:e4b (4B Q4)` | `gemma4:e2b (2B Q4)` | `gemma4:e4b (4B Q4)` | **~6.8 GB RAM** | 16GB+ Laptops & Workstations |
 | **`mixed`** *(Hybrid)* | `Qwen2.5-Coder-7B (Q4)` | `gemma4:e2b (2B Q4)` | `DeepSeek-R1-Distill-7B (Q4)` | **~6.2 GB RAM** | 16GB+ RAM (Speed + Reasoning) |
+| **`lite`** *(8 GB / CPU)* | `Qwen2.5-Coder-1.5B (Q4)` | `Qwen2.5-Coder-1.5B (Q4)` | `gemma4:e2b (2B Q4)` (`mode = "single"`) | **~2.5 GB RAM** | 8GB RAM / No-GPU Laptops |
 
 ---
 
@@ -991,7 +992,7 @@ lathe
 > - **Running `lathe config init` and keeping its defaults:** `planner` becomes `"hf"` and Lathe errors about `HF_TOKEN` (and `coder` points to the sharded Qwen 7B repo). **Fix:** Use Path A or Path B instead.
 > - **Running `lathe models preset ...` while Ollama is closed:** Nothing gets written. **Fix:** Open Ollama, confirm `ollama list` works, and run it again.
 > - **Using `lathe models use` to fix the global config:** It only edits `./lathe.toml` in the current folder.
-> - **Using `hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF`:** Sharded, can't be pulled; use `hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M`.
+> - **Using an upstream sharded 7B Qwen GGUF repo instead of `bartowski`:** Sharded, can't be pulled; always use `hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M`.
 > - **Windows `"Failed to connect to Ollama at localhost"`:** Add `base_url = "http://127.0.0.1:11434"` to each role in `lathe.toml`.
 > - **Pasting several commands on one line in PowerShell:** Run one command per line.
 > - **Running PowerShell as administrator / from `C:\WINDOWS\system32`:** Use a normal PowerShell and `cd` into a project folder.

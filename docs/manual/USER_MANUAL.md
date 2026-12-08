@@ -57,7 +57,7 @@ Version 1.0.0 · November 2026
    - [Why Gemma?](#why-gemma)
    - [Model Sizes & Memory Footprint](#model-sizes--memory-footprint)
    - [Hardware Sizing Guidance](#hardware-sizing-guidance)
-   - [Preset Comparison: Qwen vs Gemma vs Mixed](#preset-comparison-qwen-vs-gemma-vs-mixed)
+   - [Preset Comparison: Qwen vs Gemma vs Mixed vs Lite](#preset-comparison-qwen-vs-gemma-vs-mixed-vs-lite)
    - [Switching Presets in Lathe](#switching-presets-in-lathe)
    - [Gemma Architecture & Compatibility Features](#gemma-architecture--compatibility-features)
 13. [Safety, Threat Model & Blocked Commands](#13-safety-threat-model--blocked-commands)
@@ -153,7 +153,7 @@ Lathe uses Ollama to run compact, quantized language models directly on your har
 
 > [!WARNING]
 > **Always use the single-file bartowski 7B model tag:**
-> When using the 7B coder model, always use `hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M`. Never pull `hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF` directly—the upstream Qwen repository distributes sharded split files that Ollama cannot assemble.
+> When using the 7B coder model, always use `hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M`. Never pull the upstream sharded 7B Qwen GGUF repo directly—it distributes split chunk files that Ollama cannot assemble.
 
 > [!IMPORTANT]
 > **Before you edit any config:**
@@ -312,7 +312,7 @@ Lathe replies cleanly to `hi` in the terminal. Type `/exit` or press `Ctrl + D` 
 > - **Running `lathe config init` and keeping its defaults:** Sets `planner` to `backend = "hf"` and causes `HF_TOKEN` errors (plus a sharded Qwen coder tag). **Fix:** Follow Path A or Path B above instead.
 > - **Running `lathe models preset ...` while Ollama is closed:** Fails and writes nothing. **Fix:** Open the Ollama app, verify `ollama list` works, then rerun the preset command.
 > - **Using `lathe models use` to fix the global config:** `lathe models use` only edits `./lathe.toml` in the current folder, never `~/.config/lathe/lathe.toml`.
-> - **Using `hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF`:** Upstream repo is sharded and cannot be pulled. **Fix:** Always use `hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M`.
+> - **Using an upstream sharded 7B Qwen GGUF repo instead of `bartowski`:** Upstream repo is sharded and cannot be pulled. **Fix:** Always use `hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M`.
 > - **Windows `"Failed to connect to Ollama at localhost"`:** Add `base_url = "http://127.0.0.1:11434"` to each `[roles.*]` block in `lathe.toml`.
 > - **Pasting several commands on one line in PowerShell:** Causes syntax errors. **Fix:** Run one command per line.
 > - **Running PowerShell as administrator / from `C:\WINDOWS\system32`:** Use a normal PowerShell window and `cd` into a project folder.
@@ -478,7 +478,7 @@ Lathe replies to `hi` in PowerShell. Type `/exit` or press `Ctrl + D` to quit.
 > - **Running `lathe config init` and keeping its defaults:** Sets `planner` to `backend = "hf"` and causes `HF_TOKEN` errors (plus a sharded Qwen coder tag). **Fix:** Follow Path A or Path B above instead.
 > - **Running `lathe models preset ...` while Ollama is closed:** Fails and writes nothing. **Fix:** Open Ollama from the Start menu, check `ollama list`, then rerun the preset command.
 > - **Using `lathe models use` to fix the global config:** `lathe models use` only edits `./lathe.toml` in the current folder, never `$HOME\.config\lathe\lathe.toml`.
-> - **Using `hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF`:** Upstream repo is sharded and cannot be pulled. **Fix:** Always use `hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M`.
+> - **Using an upstream sharded 7B Qwen GGUF repo instead of `bartowski`:** Upstream repo is sharded and cannot be pulled. **Fix:** Always use `hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M`.
 > - **Windows `"Failed to connect to Ollama at localhost"`:** Add `base_url = "http://127.0.0.1:11434"` to each `[roles.*]` block in `lathe.toml`.
 > - **Pasting several commands on one line in PowerShell:** Fails with positional parameter errors. **Fix:** Run one command per line.
 > - **Running PowerShell as administrator / from `C:\WINDOWS\system32`:** Use a normal PowerShell window and `cd` into a project folder.
@@ -638,7 +638,7 @@ Lathe responds to `hi`. Type `/exit` or press `Ctrl + D` to quit.
 > - **Running `lathe config init` and keeping its defaults:** Sets `planner` to `backend = "hf"` and causes `HF_TOKEN` errors (plus a sharded Qwen coder tag). **Fix:** Follow Path A or Path B above instead.
 > - **Running `lathe models preset ...` while Ollama is closed:** Fails and writes nothing. **Fix:** Start Ollama (`sudo systemctl start ollama`), verify `ollama list`, then rerun the preset command.
 > - **Using `lathe models use` to fix the global config:** `lathe models use` only edits `./lathe.toml` in the current folder, never `~/.config/lathe/lathe.toml`.
-> - **Using `hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF`:** Upstream repo is sharded and cannot be pulled. **Fix:** Always use `hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M`.
+> - **Using an upstream sharded 7B Qwen GGUF repo instead of `bartowski`:** Upstream repo is sharded and cannot be pulled. **Fix:** Always use `hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M`.
 > - **Windows `"Failed to connect to Ollama at localhost"`:** Add `base_url = "http://127.0.0.1:11434"` to each `[roles.*]` block in `lathe.toml`.
 > - **Pasting several commands on one line in PowerShell:** Fails with positional parameter errors. **Fix:** Run one command per line.
 > - **Running PowerShell as administrator / from `C:\WINDOWS\system32`:** Use a normal PowerShell window and `cd` into a project folder.
@@ -819,7 +819,7 @@ lathe config show
 *Tip:* Right-click the Ollama llama icon in your menu bar or system tray and enable **Start at login** so Ollama is always ready when your machine boots.
 
 #### 4.5 "Error: Unknown model preset '<name>'"
-**Cause:** Only three built-in presets exist in Lathe: `qwen`, `gemma`, and `mixed`. Any other preset name (and there is no preset for 8 GB RAM / no GPU) will raise this error.
+**Cause:** Only four built-in presets exist in Lathe: `qwen`, `gemma`, `mixed`, and `lite`. Any other preset name raises this error.
 
 **Fix:** For 16 GB+ RAM use a supported preset with Ollama running (Path A); for 8 GB RAM / no GPU configure your global `lathe.toml` by hand (Path B):
 - **Windows (PowerShell) / macOS / Linux (16 GB+ RAM):**
@@ -1501,8 +1501,8 @@ lathe bench --limit 10 --output-dir ./bench/results
 #### `lathe config`
 Inspect and manage configuration files.
 ```bash
-lathe config init                 # Initialize ./lathe.toml template (planner defaults to backend='hf'; pass --preset qwen|gemma|mixed for local Ollama)
-lathe config init --preset gemma  # Initialize ./lathe.toml with Google Gemma preset
+lathe config init                 # Prompt to initialize global (~/.config/lathe/lathe.toml) or ./lathe.toml template
+lathe config init --preset gemma  # Initialize with Google Gemma preset (--path to choose file)
 lathe config path                 # Print paths of global and project lathe.toml
 lathe config show                 # Display active merged TOML configuration
 lathe config get <KEY>            # Read value (e.g. lathe config get settings.mode)
@@ -1512,13 +1512,13 @@ lathe config set <KEY> <VAL>      # Write value (e.g. lathe config set settings.
 #### `lathe models`
 Inspect and configure local, remote, and preset models.
 ```bash
-lathe models presets         # List available presets (qwen, gemma, mixed) with pull status
+lathe models presets         # List available presets (qwen, gemma, mixed, lite) with pull status
 lathe models preset <NAME>   # Pull models for preset (with Ollama running) and apply to ./lathe.toml (add --global for ~/.config/lathe/lathe.toml)
 lathe models search <QUERY>  # Search GGUF repositories on Hugging Face Hub
 lathe models pull <REPO_ID>  # Download and register model in Ollama
 lathe models list            # Show local Ollama models with RAM estimates
 lathe models probe <MODEL>   # Test model tool calling and JSON capabilities
-lathe models use <MODEL>     # Set model as active coder in project ./lathe.toml only (never modifies global config)
+lathe models use <ROLE> <MODEL>           # Set model for role in ./lathe.toml (add --global for global config)
 ```
 
 #### `lathe merge`
@@ -1771,19 +1771,19 @@ Lathe provides native first-class support for Google Gemma models (`gemma4:e2b`,
 
 ---
 
-### Preset Comparison: Qwen vs Gemma vs Mixed
+### Preset Comparison: Qwen vs Gemma vs Mixed vs Lite
 
-Lathe defines three curated presets in `src/lathe/models/presets.py`:
+Lathe defines four curated presets in `src/lathe/models/presets.py`:
 
-| Metric / Capability | `qwen` Preset (Default) | `gemma` Preset (Google) | `mixed` Preset (Hybrid) |
-| :--- | :--- | :--- | :--- |
-| **Coder Model** | `Qwen2.5-Coder-7B-Instruct` | `gemma4:e4b` | `Qwen2.5-Coder-7B-Instruct` |
-| **Router Model** | `Qwen2.5-Coder-1.5B-Instruct` | `gemma4:e2b` | `gemma4:e2b` |
-| **Planner Model** | `DeepSeek-R1-Distill-Qwen-7B` | `gemma4:e4b` | `DeepSeek-R1-Distill-Qwen-7B` |
-| **RAM Footprint** | ~6.0 GB | ~6.8 GB | ~6.2 GB |
-| **Generation Speed** | ~42 tokens/sec | ~48 tokens/sec | ~46 tokens/sec |
-| **Coding Strength** | Exceptional syntax & refactoring | Crisp logic & concise functions | Maximum coding precision |
-| **Dual-LLM Fit** | Dedicated reasoning planner | Cohesive single-family planning | Best of both worlds |
+| Metric / Capability | `qwen` Preset (Default) | `gemma` Preset (Google) | `mixed` Preset (Hybrid) | `lite` Preset (8 GB / CPU) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Execution Mode** | `auto` | `auto` | `auto` | `single` |
+| **Coder Model** | `Qwen2.5-Coder-7B-Instruct` | `gemma4:e4b` | `Qwen2.5-Coder-7B-Instruct` | `Qwen2.5-Coder-1.5B-Instruct` |
+| **Router Model** | `Qwen2.5-Coder-1.5B-Instruct` | `gemma4:e2b` | `gemma4:e2b` | `Qwen2.5-Coder-1.5B-Instruct` |
+| **Planner / Reviewer** | `DeepSeek-R1-Distill-Qwen-7B` | `gemma4:e4b` | `DeepSeek-R1-Distill-Qwen-7B` | `gemma4:e2b` |
+| **Context Window** | `32,768` (router `8,192`) | `32,768` | `32,768` | `8,192` |
+| **RAM Footprint** | ~6.0 GB | ~6.8 GB | ~6.2 GB | ~2.5 GB |
+| **Target Hardware** | 16 GB+ RAM | 16 GB+ RAM | 16 GB+ RAM | 8 GB RAM / No-GPU Laptops |
 
 ---
 

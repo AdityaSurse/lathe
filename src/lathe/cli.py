@@ -454,16 +454,16 @@ def doctor() -> None:
 
 @config_app.command(name="init")
 def config_init(
-    path: Path = typer.Option(
-        Path("lathe.toml"),
+    path: Path | None = typer.Option(
+        None,
         "--path",
         "-p",
-        help="Target file path to initialize.",
+        help="Target file path to initialize (prompts for global vs project if omitted).",
     ),
     preset: str | None = typer.Option(
         None,
         "--preset",
-        help="Preset to preconfigure roles ('qwen', 'gemma', or 'mixed').",
+        help="Preset to preconfigure roles ('qwen', 'gemma', 'mixed', or 'lite').",
     ),
     force: bool = typer.Option(
         False,
@@ -473,13 +473,19 @@ def config_init(
     ),
 ) -> None:
     """Initialize a well-commented lathe.toml configuration file."""
-    if path.exists() and not force:
+    if path is None:
+        use_global = typer.confirm("Create the global config?", default=True)
+        target_path = get_global_config_path() if use_global else get_project_config_path()
+    else:
+        target_path = path
+
+    if target_path.exists() and not force:
         console.print(
-            f"[yellow]Warning: '{path}' already exists. Use --force to overwrite.[/yellow]"
+            f"[yellow]Warning: '{target_path}' already exists. Use --force to overwrite.[/yellow]"
         )
         raise typer.Exit(code=1)
 
-    path.parent.mkdir(parents=True, exist_ok=True)
+    target_path.parent.mkdir(parents=True, exist_ok=True)
     if preset:
         from lathe.models.presets import generate_preset_toml, get_preset
 
@@ -492,9 +498,9 @@ def config_init(
     else:
         content = COMMENTED_TOML_TEMPLATE
 
-    path.write_text(content, encoding="utf-8")
+    target_path.write_text(content, encoding="utf-8")
     preset_note = f" with preset '{preset}'" if preset else ""
-    console.print(f"[green]Initialized configuration file at '{path}'{preset_note}[/green]")
+    console.print(f"[green]Initialized configuration file at '{target_path}'{preset_note}[/green]")
 
 
 @config_app.command(name="show")
@@ -885,7 +891,7 @@ def bench_cmd(
         "--preset",
         "-p",
         help=(
-            "Model preset names to benchmark (e.g. gemma, qwen, mixed). "
+            "Model preset names to benchmark (e.g. gemma, qwen, mixed, lite). "
             "Can be specified multiple times."
         ),
     ),

@@ -199,7 +199,7 @@ def test_slash_commands_tokens_and_compact() -> None:
         roles=RolesConfig(
             coder=RoleConfig(
                 backend="ollama",
-                model="hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF",
+                model="hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M",
                 context_window=4000,
                 max_tokens=1000,
             )

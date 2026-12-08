@@ -48,7 +48,7 @@ class RoleConfig(BaseModel):
     model: str
     temperature: float = Field(default=0.2, ge=0.0, le=2.0)
     max_tokens: int = Field(default=4096, gt=0)
-    context_window: int = Field(default=32768, gt=0)
+    context_window: int = Field(default=8192, gt=0)
     base_url: str | None = None
     provider: str = "auto"
     supports_tools: bool = True
@@ -59,20 +59,20 @@ class RolesConfig(BaseModel):
 
     planner: RoleConfig = Field(
         default_factory=lambda: RoleConfig(
-            backend="hf",
-            model="deepseek-ai/DeepSeek-R1",  # Placeholder for high-parameter reasoning model
+            backend="ollama",
+            model="hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M",
             temperature=0.6,
             max_tokens=8192,
-            context_window=65536,
+            context_window=8192,
         )
     )
     coder: RoleConfig = Field(
         default_factory=lambda: RoleConfig(
             backend="ollama",
-            model="hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M",
+            model="hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M",
             temperature=0.2,
             max_tokens=4096,
-            context_window=32768,
+            context_window=8192,
         )
     )
     reviewer: RoleConfig | None = None
@@ -332,26 +332,26 @@ blocked_commands = [
 ]
 
 [roles.planner]
-backend = "hf"                 # "ollama" | "hf" | "openai_compat"
-model = "deepseek-ai/DeepSeek-R1" # Reasoning model for planning and review
+backend = "ollama"             # "ollama" | "hf" | "openai_compat"
+model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
 temperature = 0.6
 max_tokens = 8192
-context_window = 65536
+context_window = 8192
 
 [roles.coder]
 backend = "ollama"
-model = "hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M"
+model = "hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M"
 temperature = 0.2
 max_tokens = 4096
-context_window = 32768
+context_window = 8192
 
 # [roles.reviewer]
 # Optional: if omitted, reviewer inherits planner configuration
-# backend = "hf"
-# model = "deepseek-ai/DeepSeek-R1"
+# backend = "ollama"
+# model = "hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"
 # temperature = 0.2
 # max_tokens = 4096
-# context_window = 32768
+# context_window = 8192
 
 [roles.router]
 backend = "ollama"
