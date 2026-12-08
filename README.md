@@ -26,6 +26,152 @@ Autonomous terminal coding agent combining open-source local LLMs, dual-model or
 
 ---
 
+## Lathe v2 — Roadmap
+
+> Status legend: `Planned` · `In progress` · `Shipped` — **All v1.2–v2.1 items below are currently `Planned`.**
+
+### 1. Release Timeline
+
+```mermaid
+flowchart LR
+    classDef cliStyle fill:#1e293b,stroke:#38bdf8,stroke-width:2px,color:#f8fafc;
+    classDef coreStyle fill:#1e1b4b,stroke:#818cf8,stroke-width:2px,color:#f8fafc;
+    classDef envStyle fill:#064e3b,stroke:#34d399,stroke-width:2px,color:#f8fafc;
+    classDef backendStyle fill:#701a75,stroke:#f472b6,stroke-width:2px,color:#f8fafc;
+    classDef toolStyle fill:#78350f,stroke:#fbbf24,stroke-width:2px,color:#f8fafc;
+
+    subgraph V12 ["v1.2 Reliability · Status: Planned"]
+        M12["v1.2 Reliability"]:::cliStyle
+        F12["setup wizard<br/>lite preset<br/>auto-recovery<br/>one-click installers<br/>plain-English permissions"]:::toolStyle
+        M12 --- F12
+    end
+
+    subgraph V13 ["v1.3 Speed + Cloud · Status: Planned"]
+        M13["v1.3 Speed + Cloud"]:::coreStyle
+        F13["cloud providers<br/>hybrid mode<br/>speed optimizations<br/>local-only switch"]:::toolStyle
+        M13 --- F13
+    end
+
+    subgraph V20 ["v2.0 Lathe for Everyone · Status: Planned"]
+        M20["v2.0 Lathe for Everyone"]:::envStyle
+        F20["lathe serve + Web UI<br/>beginner mode + any language<br/>lathe new + templates<br/>files & data mode + automation<br/>undo button"]:::toolStyle
+        M20 --- F20
+    end
+
+    subgraph V21 ["v2.1 Learn + VS Code · Status: Planned"]
+        M21["v2.1 Learn + VS Code"]:::backendStyle
+        F21["VS Code extension<br/>interactive Learn workflows"]:::toolStyle
+        M21 --- F21
+    end
+
+    M12 --> M13 --> M20 --> M21
+```
+
+### 2. v2 Feature Map (Planned)
+
+```mermaid
+mindmap
+  root((Lathe v2 · Planned))
+    Easy to start
+      setup wizard
+      lite preset
+      auto-recovery
+      one-click installers
+    Easy to use
+      web UI
+      beginner mode
+      any language
+    Useful for everyone
+      lathe new
+      templates
+      files & data mode
+      automation
+    Runs anywhere
+      cloud providers
+      hybrid mode
+      speed
+    Trust
+      plain-English permissions
+      undo button
+      local-only switch
+```
+
+### 3. New User Journey (Planned)
+
+```mermaid
+flowchart LR
+    classDef cliStyle fill:#1e293b,stroke:#38bdf8,stroke-width:2px,color:#f8fafc;
+    classDef coreStyle fill:#1e1b4b,stroke:#818cf8,stroke-width:2px,color:#f8fafc;
+    classDef backendStyle fill:#701a75,stroke:#f472b6,stroke-width:2px,color:#f8fafc;
+    classDef toolStyle fill:#78350f,stroke:#fbbf24,stroke-width:2px,color:#f8fafc;
+    classDef envStyle fill:#064e3b,stroke:#34d399,stroke-width:2px,color:#f8fafc;
+
+    Install["install<br/>(one-click installer)"]:::cliStyle --> Setup["lathe setup<br/>(guided wizard)"]:::coreStyle
+    Setup --> Choice{"Model Backend"}:::toolStyle
+    Choice -- "Offline" --> Local["local models<br/>(Ollama / lite preset)"]:::envStyle
+    Choice -- "Cloud" --> Cloud["cloud key<br/>(Gemini / Groq / OpenRouter / HF)"]:::backendStyle
+    Local --> Launch["lathe ui or lathe"]:::cliStyle
+    Cloud --> Launch
+    Launch --> Answer(["first answer"]):::envStyle
+```
+
+### 4. v2 Architecture (Planned)
+
+```mermaid
+flowchart LR
+    classDef cliStyle fill:#1e293b,stroke:#38bdf8,stroke-width:2px,color:#f8fafc;
+    classDef coreStyle fill:#1e1b4b,stroke:#818cf8,stroke-width:2px,color:#f8fafc;
+    classDef backendStyle fill:#701a75,stroke:#f472b6,stroke-width:2px,color:#f8fafc;
+    classDef toolStyle fill:#78350f,stroke:#fbbf24,stroke-width:2px,color:#f8fafc;
+    classDef envStyle fill:#064e3b,stroke:#34d399,stroke-width:2px,color:#f8fafc;
+
+    subgraph Clients ["Interfaces (Planned Clients)"]
+        REPL["Terminal REPL"]:::cliStyle
+        WebUI["Web UI (lathe ui)"]:::cliStyle
+        VSCode["VS Code Extension"]:::cliStyle
+    end
+
+    subgraph Server ["Local API Daemon (Planned)"]
+        Serve["lathe serve<br/>FastAPI + WebSocket"]:::coreStyle
+    end
+
+    subgraph Core ["Existing Engine"]
+        Orch["Orchestrator & Event Bus"]:::coreStyle
+    end
+
+    subgraph Backends ["LLM Backends"]
+        Ollama["Ollama (Local)"]:::backendStyle
+        HF["Hugging Face"]:::backendStyle
+        CloudAPI["OpenAI-Compatible Cloud<br/>Gemini · Groq · OpenRouter"]:::backendStyle
+    end
+
+    subgraph Runtime ["Execution"]
+        Tools["Sandboxed Tools"]:::toolStyle
+        Workspace[("Project Workspace")]:::envStyle
+    end
+
+    REPL --> Serve
+    WebUI --> Serve
+    VSCode --> Serve
+    Serve --> Orch
+    Orch --> Ollama
+    Orch --> HF
+    Orch --> CloudAPI
+    Orch --> Tools
+    Tools --> Workspace
+```
+
+### 5. Who is Lathe for
+
+| Audience | What They Use | Status |
+| :--- | :--- | :--- |
+| **Students** | `one-click installers`, `lathe setup`, `lite preset`, `beginner mode`, `web UI`, `templates`, `Learn` workflows | `Planned` |
+| **Professionals** | `lathe ui`, `any language`, `files & data mode`, `automation`, `plain-English permissions`, `undo button` | `Planned` |
+| **Engineers** | `hybrid mode`, `cloud providers` (`Gemini`, `Groq`, `OpenRouter`, `Hugging Face`), `speed` optimizations, `local-only switch` | `Planned` |
+| **Developers** | `Terminal REPL`, `VS Code extension`, `lathe serve` (`FastAPI` + `WebSocket`), `lathe new`, `auto-recovery`, `Orchestrator & Tools` | `Planned` |
+
+---
+
 ## Terminal Interface
 
 <div align="center">
