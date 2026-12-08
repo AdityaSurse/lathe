@@ -10,6 +10,12 @@ import httpx
 
 from lathe.config import RoleConfig
 from lathe.llm.base import LLMClient, LLMError, ModelNotFoundError
+from lathe.llm.providers import (
+    build_chat_completions_url,
+    classify_provider_http_error,
+    detect_provider_from_role,
+    notify_cloud_provider_once,
+)
 from lathe.llm.types import Message, StreamChunk, ToolCall, ToolSpec, Usage
 
 
@@ -21,6 +27,7 @@ class OpenAICompatClient(LLMClient):
         role_config: RoleConfig,
         base_url: str | None = None,
         api_key: str | None = None,
+        provider_name: str | None = None,
         timeout: float = 60.0,
         max_retries: int = 2,
         client: httpx.AsyncClient | None = None,
@@ -32,6 +39,7 @@ class OpenAICompatClient(LLMClient):
             or os.environ.get("OPENAI_BASE_URL", "http://localhost:8000/v1")
         ).rstrip("/")
         self.base_url = raw_base
+        self.provider_name = provider_name or detect_provider_from_role(role_config)
         self.api_key = api_key or os.environ.get("OPENAI_API_KEY", "EMPTY")
         self.timeout = timeout
         self.max_retries = max_retries
@@ -45,9 +53,7 @@ class OpenAICompatClient(LLMClient):
 
     def _get_endpoint(self) -> str:
         """Construct full chat completions URL."""
-        if self.base_url.endswith("/v1"):
-            return f"{self.base_url}/chat/completions"
-        return f"{self.base_url}/v1/chat/completions"
+        return build_chat_completions_url(self.base_url)
 
     def _format_messages(self, messages: list[Message]) -> list[dict[str, Any]]:
         """Format domain messages into OpenAI chat message dicts."""
@@ -125,7 +131,12 @@ class OpenAICompatClient(LLMClient):
                 if response.status_code >= 400:
                     body = await response.aread()
                     body_text = body.decode("utf-8", errors="replace")
-                    raise LLMError(f"Server returned HTTP {response.status_code}: {body_text}")
+                    raise classify_provider_http_error(
+                        response.status_code,
+                        body_text,
+                        provider=self.provider_name,
+                        retry_after=response.headers.get("retry-after"),
+                    )
 
                 return response
 
@@ -150,6 +161,8 @@ class OpenAICompatClient(LLMClient):
         stream: bool = True,
     ) -> AsyncIterator[StreamChunk]:
         """Stream SSE chunks from OpenAI-compatible server."""
+        if self.provider_name:
+            notify_cloud_provider_once(self.provider_name)
         payload = self._build_payload(messages, tools=tools, stream=stream)
         owns_client = self._custom_client is None
         http_client = self._get_http_client()

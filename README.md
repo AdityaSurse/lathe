@@ -914,6 +914,33 @@ lathe
 > - **Pasting several commands on one line in PowerShell:** Run one command per line.
 > - **Running PowerShell as administrator / from `C:\WINDOWS\system32`:** Use a normal PowerShell and `cd` into a project folder.
 
+### No GPU? Use a free cloud key
+
+No GPU or don't want to download gigabytes of local weights? Run `lathe setup` and choose **Cloud**, or save a key anytime with `lathe keys set <provider>`. Keys are stored in your OS keychain via `keyring` (falling back to environment variables) and are never written into `lathe.toml` or printed. Whenever a cloud role is used for the first time in a session, Lathe prints: `Using <provider> — your code is sent to their servers.`
+
+1. **Google Gemini (`gemini`)** — free tier via Google AI Studio (`GEMINI_API_KEY`)
+   - Sign in at [aistudio.google.com/apikey](https://aistudio.google.com/apikey) and click **Create API key**.
+   - Run `lathe keys set gemini` (or pick `gemini` inside `lathe setup` → **Cloud**) and paste the key.
+2. **Groq (`groq`)** — fast free tier (`GROQ_API_KEY`)
+   - Sign in at [console.groq.com/keys](https://console.groq.com/keys), click **Create API Key**, and copy the secret.
+   - Run `lathe keys set groq` (or select `groq` in `lathe setup`).
+3. **OpenRouter (`openrouter`)** — unified API with `:free` models (`OPENROUTER_API_KEY`)
+   - Sign in at [openrouter.ai/keys](https://openrouter.ai/keys), click **Create Key**, and copy it.
+   - Run `lathe keys set openrouter` (or select `openrouter` in `lathe setup`).
+4. **Hugging Face (`huggingface`)** — Inference Providers API (`HF_TOKEN`)
+   - Go to [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens), create a fine-grained token with **Inference Providers** permission.
+   - Run `lathe keys set huggingface` (or select `huggingface` in `lathe setup`).
+5. **Custom OpenAI-Compatible (`custom`)** — any OpenAI-compatible server (`OPENAI_API_KEY`)
+   - Have your endpoint `base_url` (e.g. `https://api.example.com/v1`) and API key ready.
+   - Run `lathe keys set custom` or select `custom` in `lathe setup` and enter both.
+
+Manage saved keys anytime:
+```bash
+lathe keys list             # Show configured providers (keys masked)
+lathe keys set groq         # Store or update key in OS keychain (hidden input)
+lathe keys remove groq      # Delete key from OS keychain
+```
+
 ### Quick Command Reference
 
 ```bash

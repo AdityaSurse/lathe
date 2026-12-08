@@ -114,9 +114,15 @@ merge_app = typer.Typer(
     help="Model merging with mergekit.",
     no_args_is_help=False,
 )
+keys_app = typer.Typer(
+    name="keys",
+    help="Manage cloud provider API keys in the OS keychain.",
+    no_args_is_help=True,
+)
 app.add_typer(config_app, name="config")
 app.add_typer(models_app, name="models")
 app.add_typer(merge_app, name="merge")
+app.add_typer(keys_app, name="keys")
 
 console = Console()
 
@@ -550,6 +556,97 @@ def doctor() -> None:
         )
 
     console.print(table)
+
+
+# --- lathe keys subcommands ---
+
+
+@keys_app.command(name="set")
+def keys_set(
+    provider: str = typer.Argument(
+        ...,
+        help="Provider name ('gemini', 'groq', 'openrouter', 'huggingface', or 'custom').",
+    ),
+) -> None:
+    """Store an API key for a cloud provider securely in the OS keychain."""
+    from lathe.llm.providers import get_provider, set_api_key
+
+    try:
+        spec = get_provider(provider)
+    except ValueError as exc:
+        console.print(f"[red]Error:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    if spec.key_url:
+        console.print(f"[dim]Create a key at: {spec.key_url}[/dim]")
+
+    raw_key = typer.prompt(
+        f"Enter {spec.display_name} API key (input hidden)",
+        hide_input=True,
+    ).strip()
+    if not raw_key:
+        console.print("[red]Error:[/red] API key cannot be empty.")
+        raise typer.Exit(code=1)
+
+    try:
+        set_api_key(spec.name, raw_key)
+    except Exception as exc:
+        console.print(f"[red]Error:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    console.print(
+        f"[bold green]✓[/bold green] Saved key for [bold]{spec.name}[/bold] in OS keychain."
+    )
+
+
+@keys_app.command(name="list")
+def keys_list() -> None:
+    """List supported cloud providers and show which API keys are configured (masked)."""
+    from lathe.llm.providers import get_key_status, list_providers
+
+    table = Table(title="Cloud Provider API Keys", show_header=True, header_style="bold cyan")
+    table.add_column("Provider", style="bold", no_wrap=True)
+    table.add_column("Status", no_wrap=True)
+    table.add_column("Masked Key", no_wrap=True)
+    table.add_column("Source", no_wrap=True)
+    table.add_column("Env Fallback", style="dim")
+
+    for spec in list_providers():
+        is_set, masked, source = get_key_status(spec.name)
+        status_str = "[green]Set[/green]" if is_set else "[yellow]Missing[/yellow]"
+        table.add_row(spec.name, status_str, masked, source, spec.env_var)
+
+    console.print(table)
+
+
+@keys_app.command(name="remove")
+def keys_remove(
+    provider: str = typer.Argument(
+        ...,
+        help="Provider name ('gemini', 'groq', 'openrouter', 'huggingface', or 'custom').",
+    ),
+) -> None:
+    """Remove a stored API key for a cloud provider from the OS keychain."""
+    from lathe.llm.providers import get_provider, remove_api_key
+
+    try:
+        spec = get_provider(provider)
+    except ValueError as exc:
+        console.print(f"[red]Error:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    removed = remove_api_key(spec.name)
+    if removed:
+        console.print(
+            f"[bold green]✓[/bold green] Removed keychain API key for [bold]{spec.name}[/bold]."
+        )
+    else:
+        console.print(f"[yellow]No keychain entry found for '{spec.name}'.[/yellow]")
+
+    if os.environ.get(spec.env_var):
+        console.print(
+            f"[dim]Note: {spec.env_var} is still set in your shell environment.[/dim]"
+        )
 
 
 # --- lathe config subcommands ---

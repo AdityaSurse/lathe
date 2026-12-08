@@ -296,12 +296,37 @@ def format_messages_with_system_fallback(
     return formatted_fallback
 
 
+def _format_role_toml(section_name: str, role: RoleConfig) -> str:
+    """Serialize a RoleConfig block including optional provider and base_url."""
+    lines = [
+        f"[{section_name}]",
+        f'backend = "{role.backend}"',
+        f'model = "{role.model}"',
+        f"temperature = {role.temperature}",
+        f"max_tokens = {role.max_tokens}",
+        f"context_window = {role.context_window}",
+    ]
+    if role.provider and role.provider != "auto":
+        lines.append(f'provider = "{role.provider}"')
+    if role.base_url:
+        lines.append(f'base_url = "{role.base_url}"')
+    return "\n".join(lines)
+
+
 def generate_preset_toml(preset: ModelPreset) -> str:
     """Generate complete lathe.toml configuration text using the specified preset."""
+    roles_block = "\n\n".join(
+        [
+            _format_role_toml("roles.planner", preset.planner),
+            _format_role_toml("roles.coder", preset.coder),
+            _format_role_toml("roles.reviewer", preset.reviewer),
+            _format_role_toml("roles.router", preset.router),
+        ]
+    )
     return f"""# Lathe Configuration File
 # Initialized with preset: {preset.name} ({preset.display_name})
 # Project-level config (overrides ~/.config/lathe/lathe.toml)
-# Note: Secrets (HF_TOKEN) must NEVER be placed in this file; use environment variables or .env.
+# Note: Secrets (HF_TOKEN, API keys) must NEVER be placed in this file; use `lathe keys` or env vars.
 
 [settings]
 mode = "{preset.mode}"          # "auto" (task router) | "single" (coder) | "dual" (planner + coder)
@@ -316,33 +341,7 @@ blocked_commands = [
     "dd if="
 ]
 
-[roles.planner]
-backend = "{preset.planner.backend}"
-model = "{preset.planner.model}"
-temperature = {preset.planner.temperature}
-max_tokens = {preset.planner.max_tokens}
-context_window = {preset.planner.context_window}
-
-[roles.coder]
-backend = "{preset.coder.backend}"
-model = "{preset.coder.model}"
-temperature = {preset.coder.temperature}
-max_tokens = {preset.coder.max_tokens}
-context_window = {preset.coder.context_window}
-
-[roles.reviewer]
-backend = "{preset.reviewer.backend}"
-model = "{preset.reviewer.model}"
-temperature = {preset.reviewer.temperature}
-max_tokens = {preset.reviewer.max_tokens}
-context_window = {preset.reviewer.context_window}
-
-[roles.router]
-backend = "{preset.router.backend}"
-model = "{preset.router.model}"
-temperature = {preset.router.temperature}
-max_tokens = {preset.router.max_tokens}
-context_window = {preset.router.context_window}
+{roles_block}
 """
 
 
@@ -369,34 +368,17 @@ def apply_preset_to_toml_file(preset: ModelPreset, target_path: Path) -> None:
         content = f'[settings]\nmode = "{preset.mode}"\n\n{content}'
 
     # If [roles] sections exist, replace the roles block cleanly
-    roles_block = f"""[roles.planner]
-backend = "{preset.planner.backend}"
-model = "{preset.planner.model}"
-temperature = {preset.planner.temperature}
-max_tokens = {preset.planner.max_tokens}
-context_window = {preset.planner.context_window}
-
-[roles.coder]
-backend = "{preset.coder.backend}"
-model = "{preset.coder.model}"
-temperature = {preset.coder.temperature}
-max_tokens = {preset.coder.max_tokens}
-context_window = {preset.coder.context_window}
-
-[roles.reviewer]
-backend = "{preset.reviewer.backend}"
-model = "{preset.reviewer.model}"
-temperature = {preset.reviewer.temperature}
-max_tokens = {preset.reviewer.max_tokens}
-context_window = {preset.reviewer.context_window}
-
-[roles.router]
-backend = "{preset.router.backend}"
-model = "{preset.router.model}"
-temperature = {preset.router.temperature}
-max_tokens = {preset.router.max_tokens}
-context_window = {preset.router.context_window}
-"""
+    roles_block = (
+        "\n\n".join(
+            [
+                _format_role_toml("roles.planner", preset.planner),
+                _format_role_toml("roles.coder", preset.coder),
+                _format_role_toml("roles.reviewer", preset.reviewer),
+                _format_role_toml("roles.router", preset.router),
+            ]
+        )
+        + "\n"
+    )
     if "[roles" in content:
         # Replace everything from the first [roles. to the next top-level table or EOF
         cleaned = re.sub(
