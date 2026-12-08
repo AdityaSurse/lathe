@@ -138,3 +138,45 @@ def test_lathe_doctor_url_logic_and_output(monkeypatch: pytest.MonkeyPatch) -> N
     assert res_fail.exit_code == 0
     assert "Not reachable" in res_fail.stdout
     assert "127.0.0.1:11434" in res_fail.stdout
+
+
+def test_no_heavy_imports_on_cli_startup() -> None:
+    """Importing lathe.cli must not eagerly import heavy ML/parsing/browser packages."""
+    import subprocess
+    import sys
+
+    heavy = (
+        "numpy",
+        "torch",
+        "mergekit",
+        "transformers",
+        "tokenizers",
+        "tree_sitter",
+        "tree_sitter_language_pack",
+        "huggingface_hub",
+        "matplotlib",
+        "playwright",
+        "sentence_transformers",
+        "pandas",
+    )
+    code = (
+        "import json, sys, lathe.cli; "
+        f"loaded = [m for m in {heavy!r} if m in sys.modules]; "
+        "print(json.dumps(loaded))"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert proc.stdout.strip() == "[]"
+
+
+def test_profile_startup_flag() -> None:
+    """lathe --profile-startup prints the 15 slowest imports and exits cleanly."""
+    res = runner.invoke(app, ["--profile-startup"])
+    assert res.exit_code == 0
+    assert "Top 15 Slowest Startup Imports" in res.stdout
+    assert "Total lathe.cli import time:" in res.stdout
+    assert " 15 " in res.stdout

@@ -56,6 +56,7 @@ class DefaultTaskGroup(TyperGroup):
                 "--dual",
                 "-v",
                 "--version",
+                "--profile-startup",
                 "--help",
                 "-h",
             ) or a.startswith("-"):
@@ -125,6 +126,61 @@ def version_callback(value: bool) -> None:
     if value:
         console.print(f"lathe version {__version__}")
         raise typer.Exit()
+
+
+def profile_startup_imports(limit: int = 15) -> tuple[list[tuple[str, float, float]], float]:
+    """Run Python with -X importtime to collect the slowest startup imports.
+
+    Returns:
+        (top_imports, total_ms): top imports as (module_name, self_ms, cumulative_ms)
+        sorted descending by self_ms, plus cumulative CLI import time in ms.
+    """
+    import re
+
+    proc = subprocess.run(
+        [sys.executable, "-X", "importtime", "-c", "import lathe.cli"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    output = (proc.stderr or "") + "\n" + (proc.stdout or "")
+    pattern = re.compile(r"^\s*import time:\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(.+?)\s*$")
+    entries: list[tuple[str, float, float]] = []
+    total_ms = 0.0
+
+    for line in output.splitlines():
+        match = pattern.match(line)
+        if not match:
+            continue
+        self_ms = int(match.group(1)) / 1000.0
+        cum_ms = int(match.group(2)) / 1000.0
+        module_name = match.group(3).strip()
+        if module_name == "lathe.cli":
+            total_ms = cum_ms
+        entries.append((module_name, self_ms, cum_ms))
+
+    entries.sort(key=lambda item: item[1], reverse=True)
+    return entries[:limit], total_ms
+
+
+def profile_startup_callback(value: bool) -> None:
+    """Print the 15 slowest startup imports and exit."""
+    if not value:
+        return
+
+    entries, total_ms = profile_startup_imports(limit=15)
+    table = Table(title="Top 15 Slowest Startup Imports")
+    table.add_column("#", style="dim", justify="right")
+    table.add_column("Module", style="bold cyan")
+    table.add_column("Self (ms)", justify="right", style="green")
+    table.add_column("Cumulative (ms)", justify="right")
+
+    for idx, (mod_name, self_ms, cum_ms) in enumerate(entries, start=1):
+        table.add_row(str(idx), mod_name, f"{self_ms:.2f}", f"{cum_ms:.2f}")
+
+    console.print(table)
+    console.print(f"[dim]Total lathe.cli import time: {total_ms:.2f} ms[/dim]")
+    raise typer.Exit()
 
 
 @app.command(name="__task__", hidden=True)
@@ -285,6 +341,13 @@ def main(
         "-v",
         help="Show version and exit.",
         callback=version_callback,
+        is_eager=True,
+    ),
+    profile_startup: bool = typer.Option(
+        False,
+        "--profile-startup",
+        help="Print the 15 slowest startup imports and exit.",
+        callback=profile_startup_callback,
         is_eager=True,
     ),
     auto: bool = typer.Option(

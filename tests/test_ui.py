@@ -239,3 +239,176 @@ def test_history_file_path() -> None:
     path = get_history_file_path()
     assert path.name == "history"
     assert path.parent.name == "lathe"
+
+
+def test_repl_background_indexing_after_banner_nonblocking(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Repo map and semantic index build in background after banner without blocking prompt."""
+    import threading
+    from types import SimpleNamespace
+
+    import lathe.ui.repl as repl_mod
+    from lathe.config import LatheConfig, RoleConfig, RolesConfig
+
+    events: list[str] = []
+    release_bg = threading.Event()
+    bg_finished = threading.Event()
+    captured_threads: list[threading.Thread] = []
+
+    cfg = LatheConfig(
+        roles=RolesConfig(
+            planner=RoleConfig(backend="ollama", model="test-p"),
+            coder=RoleConfig(backend="ollama", model="test-c"),
+            reviewer=RoleConfig(backend="ollama", model="test-r"),
+            router=RoleConfig(backend="ollama", model="test-rt"),
+        )
+    )
+    console = Console(record=True)
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".git").mkdir()
+    monkeypatch.setattr(repl_mod, "get_history_file_path", lambda: tmp_path / "history")
+    monkeypatch.setattr(repl_mod, "get_console", lambda: console)
+    monkeypatch.setattr(
+        repl_mod,
+        "print_startup_banner",
+        lambda *_a, **_kw: events.append("banner"),
+    )
+    monkeypatch.setattr("lathe.llm.preflight.check_hf_token_or_recover", lambda *_a, **_kw: None)
+    monkeypatch.setattr("lathe.safety.guard.check_is_project_folder", lambda *_a, **_kw: (True, None))
+    monkeypatch.setattr(
+        repl_mod,
+        "get_checkpoint_manager",
+        lambda *_a, **_kw: SimpleNamespace(session_id="test-sess", list_checkpoints=lambda: []),
+    )
+
+    class FakeRepoMap:
+        def __init__(self, workspace_root: Any = None, token_budget: int = 2048) -> None:
+            pass
+
+        def get_repo_map(self) -> str:
+            events.append("repomap_start")
+            release_bg.wait(timeout=2.0)
+            return "map"
+
+    class FakeCodeIndex:
+        def __init__(self, workspace_root: Any = None) -> None:
+            pass
+
+        def refresh(self) -> dict[str, int]:
+            events.append("index_refresh")
+            bg_finished.set()
+            return {}
+
+    monkeypatch.setattr("lathe.context.repomap.RepoMap", FakeRepoMap)
+    monkeypatch.setattr("lathe.context.index.CodeIndex", FakeCodeIndex)
+
+    orig_start_bg = repl_mod._start_background_indexing
+
+    def _wrapped_bg(ws: Path, c: Any, s: SessionStats) -> threading.Thread:
+        events.append("bg_started")
+        t = orig_start_bg(ws, c, s)
+        captured_threads.append(t)
+        return t
+
+    monkeypatch.setattr(repl_mod, "_start_background_indexing", _wrapped_bg)
+
+    class FakePromptSession:
+        def __init__(self, *_a: Any, **_kw: Any) -> None:
+            pass
+
+        def prompt(self, _text: str) -> str:
+            events.append("prompt")
+            raise EOFError()
+
+    monkeypatch.setattr(repl_mod, "PromptSession", FakePromptSession)
+
+    repl_mod.run_repl(config=cfg)
+    # Prompt returned while background indexing was still waiting on release_bg
+    assert events.index("banner") < events.index("bg_started") < events.index("prompt")
+    release_bg.set()
+    assert bg_finished.wait(timeout=2.0)
+    captured_threads[0].join(timeout=2.0)
+    assert "repomap_start" in events
+    assert "index_refresh" in events
+
+
+def test_repl_home_guard_chat_only_skips_indexing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Non-project folder skips repo map & index, prints warning, and routes turns to chat_agent."""
+    from types import SimpleNamespace
+
+    import lathe.ui.repl as repl_mod
+    from lathe.config import LatheConfig, RoleConfig, RolesConfig
+
+    cfg = LatheConfig(
+        roles=RolesConfig(
+            planner=RoleConfig(backend="ollama", model="test-p"),
+            coder=RoleConfig(backend="ollama", model="test-c"),
+            reviewer=RoleConfig(backend="ollama", model="test-r"),
+            router=RoleConfig(backend="ollama", model="test-rt"),
+        )
+    )
+    console = Console(record=True)
+    bg_called = False
+    chat_calls: list[str] = []
+    agent_calls: list[str] = []
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(repl_mod, "get_history_file_path", lambda: tmp_path / "history")
+    monkeypatch.setattr(repl_mod, "get_console", lambda: console)
+    monkeypatch.setattr(repl_mod, "print_startup_banner", lambda *_a, **_kw: None)
+    monkeypatch.setattr("lathe.llm.preflight.check_hf_token_or_recover", lambda *_a, **_kw: None)
+    monkeypatch.setattr(
+        "lathe.safety.guard.check_is_project_folder",
+        lambda *_a, **_kw: (False, "Not in a project folder — cd into a project for full features."),
+    )
+    monkeypatch.setattr(
+        repl_mod,
+        "get_checkpoint_manager",
+        lambda *_a, **_kw: SimpleNamespace(session_id="test-sess", list_checkpoints=lambda: []),
+    )
+
+    def _fail_bg(*_a: Any, **_kw: Any) -> None:
+        nonlocal bg_called
+        bg_called = True
+
+    monkeypatch.setattr(repl_mod, "_start_background_indexing", _fail_bg)
+
+    class FakeAgent:
+        def __init__(self, *_a: Any, tools: Any = None, **_kw: Any) -> None:
+            self.is_chat = tools is not None
+            self.event_bus = SimpleNamespace(subscribe=lambda *_a: None)
+            self.tools = SimpleNamespace(register=lambda *_a: None)
+
+        async def run(self, task: str, messages: Any = None) -> str:
+            if self.is_chat:
+                chat_calls.append(task)
+            else:
+                agent_calls.append(task)
+            return "ok"
+
+    monkeypatch.setattr("lathe.orchestrator.agent.Agent", FakeAgent)
+    monkeypatch.setattr("lathe.ui.agent_view.TerminalAgentUI.attach", lambda *_a: None)
+
+    inputs = iter(["hello there"])
+
+    class FakePromptSession:
+        def __init__(self, *_a: Any, **_kw: Any) -> None:
+            pass
+
+        def prompt(self, _text: str) -> str:
+            try:
+                return next(inputs)
+            except StopIteration:
+                raise EOFError() from None
+
+    monkeypatch.setattr(repl_mod, "PromptSession", FakePromptSession)
+
+    repl_mod.run_repl(config=cfg)
+    assert bg_called is False
+    assert chat_calls == ["hello there"]
+    assert agent_calls == []
+    assert "Not in a project folder — cd into a project for full features." in console.export_text()

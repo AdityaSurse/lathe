@@ -184,3 +184,27 @@ def test_guard_git_repository(tmp_path: Path) -> None:
     is_proj, msg = check_is_project_folder(tmp_path)
     assert is_proj is True
     assert msg is None
+
+
+def test_guard_windows_system32() -> None:
+    """C:\\Windows\\System32 is rejected as a project folder."""
+    from lathe.safety.guard import check_is_project_folder
+
+    for candidate in ("C:\\Windows\\System32", "c:/windows/system32/", "C:\\Windows\\System32\\"):
+        is_proj, msg = check_is_project_folder(candidate)
+        assert is_proj is False
+        assert msg == "Not in a project folder — cd into a project for full features."
+
+
+def test_guard_non_git_over_2000_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Non-git directories exceeding 2,000 files are rejected."""
+    import os
+
+    from lathe.safety.guard import check_is_project_folder
+
+    fake_files = [f"file_{i}.txt" for i in range(2001)]
+    monkeypatch.setattr(os, "walk", lambda _p: [(str(tmp_path), [], fake_files)])
+
+    is_proj, msg = check_is_project_folder(tmp_path)
+    assert is_proj is False
+    assert msg == "Not in a project folder — cd into a project for full features."
