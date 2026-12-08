@@ -4,10 +4,8 @@ Lathe reads configuration from two files:
 1. **Global Configuration**: `~/.config/lathe/lathe.toml` (applies across all projects)
 2. **Project Configuration**: `./lathe.toml` in your project root (overrides global settings)
 
-To generate a starter configuration file in your project, run:
-```bash
-lathe config init
-```
+To generate a starter configuration file in your current project, run `lathe config init`.  
+*(Important: `lathe config init` writes a template whose `planner` uses `backend = "hf"` and whose `coder` references the sharded upstream Qwen 7B tag—for local Ollama setups without `HF_TOKEN`, use `lathe models preset qwen --global` with Ollama running or write `~/.config/lathe/lathe.toml` by hand as shown in the Installation Guide.)*
 
 ---
 

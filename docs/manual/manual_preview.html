@@ -381,7 +381,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
   </div>
   <div class="cover-footer">
     <div class="cover-version">v1.1.0</div>
-    <div class="cover-date">November 24, 2026</div>
+    <div class="cover-date">December 08, 2026</div>
   </div>
 </div>
 
@@ -573,12 +573,13 @@ flowchart TD
 </tbody>
 </table>
 <h4 id="which-models-for-my-ram">Which Models for My RAM?<a class="headerlink" href="#which-models-for-my-ram" title="Permanent link">&para;</a></h4>
-<p>Lathe uses Ollama to run compact, quantized language models directly on your hardware. Pick the tier matching your available RAM:</p>
+<p>Lathe uses Ollama to run compact, quantized language models directly on your hardware. Pick the path matching your available RAM:</p>
 <table>
 <thead>
 <tr>
-<th style="text-align: left;">System RAM</th>
-<th style="text-align: left;">Recommended Team / Preset</th>
+<th style="text-align: left;">System RAM / Hardware</th>
+<th style="text-align: left;">Recommended Setup Path</th>
+<th style="text-align: left;">Planner Model</th>
 <th style="text-align: left;">Coder Model</th>
 <th style="text-align: left;">Router Model</th>
 <th style="text-align: left;">Embeddings Model</th>
@@ -586,722 +587,513 @@ flowchart TD
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;"><strong>8 GB RAM</strong></td>
-<td style="text-align: left;"><strong>Fast / Lightweight</strong> (<code>fast</code>)</td>
-<td style="text-align: left;"><code>gemma4:e2b</code> or <code>Qwen2.5-Coder-1.5B</code></td>
-<td style="text-align: left;"><code>gemma4:e2b</code></td>
-<td style="text-align: left;"><code>nomic-embed-text</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><strong>16 GB RAM</strong></td>
-<td style="text-align: left;"><strong>Qwen Team</strong> (<code>qwen</code>)</td>
+<td style="text-align: left;"><strong>16 GB+ RAM</strong> (Recommended)</td>
+<td style="text-align: left;"><strong>Path A</strong> (<code>lathe models preset qwen --global</code>)</td>
+<td style="text-align: left;"><code>DeepSeek-R1-Distill-Qwen-7B</code></td>
 <td style="text-align: left;"><code>Qwen2.5-Coder-7B</code> (bartowski)</td>
 <td style="text-align: left;"><code>Qwen2.5-Coder-1.5B</code></td>
 <td style="text-align: left;"><code>nomic-embed-text</code></td>
 </tr>
 <tr>
-<td style="text-align: left;"><strong>32 GB+ RAM</strong></td>
-<td style="text-align: left;"><strong>Reasoning Team</strong> (<code>qwen</code> or <code>mixed</code>)</td>
-<td style="text-align: left;"><code>Qwen2.5-Coder-7B</code> or <code>32B</code></td>
+<td style="text-align: left;"><strong>16 GB+ RAM (Gemma Alt.)</strong></td>
+<td style="text-align: left;"><strong>Path A</strong> (<code>lathe models preset gemma --global</code>)</td>
+<td style="text-align: left;"><code>gemma4:e4b</code></td>
+<td style="text-align: left;"><code>gemma4:e4b</code></td>
+<td style="text-align: left;"><code>gemma4:e2b</code></td>
+<td style="text-align: left;"><code>nomic-embed-text</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>8 GB RAM or No GPU</strong></td>
+<td style="text-align: left;"><strong>Path B</strong> (Manual global config, <code>mode = "single"</code>)</td>
+<td style="text-align: left;"><code>gemma4:e2b</code></td>
 <td style="text-align: left;"><code>Qwen2.5-Coder-1.5B</code></td>
-<td style="text-align: left;"><code>nomic-embed-text</code> + local 7B planner</td>
+<td style="text-align: left;"><code>Qwen2.5-Coder-1.5B</code></td>
+<td style="text-align: left;"><code>nomic-embed-text</code></td>
 </tr>
 </tbody>
 </table>
 <div class="callout callout-warning">
 <div class="callout-title">⚠️ Warning</div>
 **Always use the single-file bartowski 7B model tag:**
-When downloading the 7B coder model, always pull `hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M`. Never pull `hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF` directly—the upstream Qwen repository distributes sharded split files that Ollama cannot assemble.
+When using the 7B coder model, always use `hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M`. Never pull `hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF` directly—the upstream Qwen repository distributes sharded split files that Ollama cannot assemble.
+</div>
+
+<div class="callout callout-important">
+<div class="callout-title">📌 Important</div>
+**Before you edit any config:**
+- **Do not rely on `lathe config init` defaults** for a local-only setup—it defaults `planner` to `backend = "hf"` (requiring `HF_TOKEN`) and references the sharded upstream 7B Qwen tag.
+- **Do not use `lathe models use`** to configure Lathe globally—it edits only `./lathe.toml` in the current project folder, never `~/.config/lathe/lathe.toml`.
 </div>
 
 <div style="page-break-before: always;"></div>
 
 <h3 id="macos-installation">macOS Installation<a class="headerlink" href="#macos-installation" title="Permanent link">&para;</a></h3>
-<p>Follow these steps in the macOS Terminal app. To open Terminal, press <code>Cmd + Space</code> to trigger Spotlight, type <code>Terminal</code>, and press <code>Enter</code>.</p>
-<h4 id="11-install-the-uv-package-manager">1.1 Install the <code>uv</code> Package Manager<a class="headerlink" href="#11-install-the-uv-package-manager" title="Permanent link">&para;</a></h4>
-<p>Install Astral <code>uv</code>, the high-performance package manager used to install and run Lathe in an isolated environment.</p>
+<p>Follow these steps in the macOS <strong>Terminal</strong> app. To open Terminal, press <code>Cmd + Space</code>, type <code>Terminal</code>, and press <code>Enter</code>.</p>
+<h4 id="step-1-install-uv">Step 1 — Install <code>uv</code><a class="headerlink" href="#step-1-install-uv" title="Permanent link">&para;</a></h4>
+<p>Install Astral <code>uv</code>, the package manager used to install Lathe in an isolated environment.</p>
 <div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-LsSf<span class="w"> </span>https://astral.sh/uv/install.sh<span class="w"> </span><span class="p">|</span><span class="w"> </span>sh
 </code></pre></div>
 
-<p>Close your Terminal window and open a new one so your shell loads the <code>uv</code> executable.</p>
+<p><strong>Close and reopen your terminal</strong> so your shell loads the <code>uv</code> command.</p>
 <p><strong>✓ Check:</strong></p>
 <div class="highlight"><pre><span></span><code>uv<span class="w"> </span>--version
 </code></pre></div>
 
 <p><em>Expected output:</em> <code>uv 0.x.x</code> (or newer).</p>
-<h4 id="12-install-apple-command-line-developer-tools-git">1.2 Install Apple Command Line Developer Tools (Git)<a class="headerlink" href="#12-install-apple-command-line-developer-tools-git" title="Permanent link">&para;</a></h4>
-<p>Install Git and macOS developer command-line utilities.</p>
+<h4 id="step-2-install-git">Step 2 — Install Git<a class="headerlink" href="#step-2-install-git" title="Permanent link">&para;</a></h4>
+<p>Install Git and Apple Command Line Developer Tools so Lathe can track edits and create <code>/undo</code> checkpoints.</p>
 <div class="highlight"><pre><span></span><code>xcode-select<span class="w"> </span>--install
 </code></pre></div>
 
-<p>If a dialog appears, click <strong>Install</strong> and wait for the installer to finish. If already installed, the command informs you.</p>
+<p><em>(If a popup appears, click <strong>Install</strong>. If Git is already installed, skip straight to the check below.)</em></p>
 <p><strong>✓ Check:</strong></p>
 <div class="highlight"><pre><span></span><code>git<span class="w"> </span>--version
 </code></pre></div>
 
 <p><em>Expected output:</em> <code>git version 2.x.x</code> (or newer).</p>
-<h4 id="13-install-lathe">1.3 Install Lathe<a class="headerlink" href="#13-install-lathe" title="Permanent link">&para;</a></h4>
-<p>Install the latest release of Lathe into an isolated global tool environment.</p>
+<h4 id="step-3-install-lathe">Step 3 — Install Lathe<a class="headerlink" href="#step-3-install-lathe" title="Permanent link">&para;</a></h4>
+<p>Install the latest Lathe build (or use the stable PyPI release <code>uv tool install lathe-agent</code>) and add it to your shell <code>PATH</code>.</p>
 <div class="highlight"><pre><span></span><code>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>git+https://github.com/AdityaSurse/lathe
 uv<span class="w"> </span>tool<span class="w"> </span>update-shell
 </code></pre></div>
 
-<p><em>(To install the stable PyPI release instead, run <code>uv tool install lathe-agent</code>.)</em></p>
-<p>Close and reopen your Terminal window so the <code>lathe</code> binary is added to your shell's <code>PATH</code>.</p>
+<p><em>(Stable PyPI alternative: <code>uv tool install lathe-agent</code>.)</em></p>
+<p><strong>Close and reopen your terminal</strong> so the <code>lathe</code> command is available.</p>
 <p><strong>✓ Check:</strong></p>
 <div class="highlight"><pre><span></span><code>lathe<span class="w"> </span>--version
 </code></pre></div>
 
 <p><em>Expected output:</em> <code>lathe version 1.0.0</code> (or current version).</p>
-<h4 id="14-install-and-launch-ollama">1.4 Install and Launch Ollama<a class="headerlink" href="#14-install-and-launch-ollama" title="Permanent link">&para;</a></h4>
-<p>Download and install the Ollama local AI runtime for macOS.
-Download the official macOS installer from <a href="https://ollama.com/download">ollama.com/download</a> (or install via Homebrew with <code>brew install --cask ollama</code>). Launch the Ollama app from your <strong>Applications</strong> folder.</p>
-<p><strong>✓ Check:</strong>
-Confirm the llama icon appears in your top macOS menu bar, then run:</p>
-<div class="highlight"><pre><span></span><code>ollama<span class="w"> </span>--version
+<h4 id="step-4-install-ollama-and-start-it">Step 4 — Install Ollama and Start It<a class="headerlink" href="#step-4-install-ollama-and-start-it" title="Permanent link">&para;</a></h4>
+<p>Download and install Ollama from <a href="https://ollama.com/download">ollama.com/download</a> (or run <code>brew install --cask ollama</code>), then <strong>open the Ollama app</strong> from your Applications folder and confirm the llama icon appears in the top menu bar.</p>
+<div class="highlight"><pre><span></span><code>ollama<span class="w"> </span>list
 </code></pre></div>
 
-<p><em>Expected output:</em> <code>ollama version is 0.x.x</code> (or newer).</p>
-<h4 id="15-check-available-ram">1.5 Check Available RAM<a class="headerlink" href="#15-check-available-ram" title="Permanent link">&para;</a></h4>
-<p>Print your machine's total physical memory in gigabytes to confirm which model tier to download.</p>
+<p><strong>✓ Check:</strong>
+Running <code>ollama list</code> returns cleanly without connection errors (an empty list is fine if you haven't pulled models yet).</p>
+<div class="callout callout-warning">
+<div class="callout-title">⚠️ Warning</div>
+**Do not continue until `ollama list` works — every later step needs Ollama running.**
+</div>
+
+<h4 id="step-5-check-your-ram-and-pick-one-path">Step 5 — Check Your RAM and Pick ONE Path<a class="headerlink" href="#step-5-check-your-ram-and-pick-one-path" title="Permanent link">&para;</a></h4>
+<p>Print your Mac's total RAM in gigabytes to choose between Path A and Path B.</p>
 <div class="highlight"><pre><span></span><code><span class="nb">echo</span><span class="w"> </span><span class="s2">"</span><span class="k">$((</span><span class="w"> </span><span class="k">$(</span>sysctl<span class="w"> </span>-n<span class="w"> </span>hw.memsize<span class="k">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">1024</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">1024</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">1024</span><span class="w"> </span><span class="k">))</span><span class="s2"> GB"</span>
 </code></pre></div>
 
 <p><strong>✓ Check:</strong>
-The terminal displays your total memory (e.g. <code>8 GB</code>, <code>16 GB</code>, <code>36 GB</code>, or <code>64 GB</code>).</p>
-<h4 id="16-download-models-for-your-ram-tier">1.6 Download Models for Your RAM Tier<a class="headerlink" href="#16-download-models-for-your-ram-tier" title="Permanent link">&para;</a></h4>
-<p>Download the pre-quantized language model weights to your machine via Ollama.</p>
-<p><strong>For 8 GB RAM Machines:</strong></p>
+The terminal prints your memory capacity (for example <code>8 GB</code>, <code>16 GB</code>, or <code>32 GB</code>).</p>
+<h5 id="path-a-16-gb-ram-or-more-recommended">Path A — 16 GB RAM or More (Recommended)<a class="headerlink" href="#path-a-16-gb-ram-or-more-recommended" title="Permanent link">&para;</a></h5>
+<p>Run the <code>qwen</code> preset command, which downloads ~11 GB of local models (<code>Qwen2.5-Coder-7B</code> coder, <code>Qwen2.5-Coder-1.5B</code> router, and <code>DeepSeek-R1-Distill-Qwen-7B</code> planner + reviewer) and writes <code>~/.config/lathe/lathe.toml</code>, then pull the embeddings model:</p>
+<div class="highlight"><pre><span></span><code>lathe<span class="w"> </span>models<span class="w"> </span>preset<span class="w"> </span>qwen<span class="w"> </span>--global
+ollama<span class="w"> </span>pull<span class="w"> </span>nomic-embed-text
+</code></pre></div>
+
+<p><em>(Alternative for Google Gemma models: <code>lathe models preset gemma --global</code>.)</em></p>
+<p><strong>✓ Check:</strong></p>
+<div class="highlight"><pre><span></span><code>ollama<span class="w"> </span>list
+</code></pre></div>
+
+<p><em>Expected output:</em> Shows your newly downloaded Qwen/DeepSeek (or Gemma) models and <code>nomic-embed-text</code>.</p>
+<h5 id="path-b-8-gb-ram-or-no-graphics-card">Path B — 8 GB RAM or No Graphics Card<a class="headerlink" href="#path-b-8-gb-ram-or-no-graphics-card" title="Permanent link">&para;</a></h5>
+<p>Pull the compact 1.5B and 2B models first:</p>
 <div class="highlight"><pre><span></span><code>ollama<span class="w"> </span>pull<span class="w"> </span>hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M
 ollama<span class="w"> </span>pull<span class="w"> </span>gemma4:e2b
 ollama<span class="w"> </span>pull<span class="w"> </span>nomic-embed-text
 </code></pre></div>
 
-<p><strong>For 16 GB or Higher RAM Machines:</strong></p>
-<div class="highlight"><pre><span></span><code>ollama<span class="w"> </span>pull<span class="w"> </span>hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M
-ollama<span class="w"> </span>pull<span class="w"> </span>hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M
-ollama<span class="w"> </span>pull<span class="w"> </span>nomic-embed-text
-</code></pre></div>
-
-<p><strong>✓ Check:</strong></p>
-<div class="highlight"><pre><span></span><code>ollama<span class="w"> </span>list
-</code></pre></div>
-
-<p><em>Expected output:</em> A table listing the downloaded model tags with their sizes.</p>
-<h4 id="17-set-up-your-global-config-required">1.7 Set up your global config (required)<a class="headerlink" href="#17-set-up-your-global-config-required" title="Permanent link">&para;</a></h4>
-<p>Lathe requires a global configuration file that tells it which local models to use for coding, planning, and routing. The configuration file is stored at:
-- <strong>macOS / Linux:</strong> <code>~/.config/lathe/lathe.toml</code>
-- <strong>Windows:</strong> <code>C:\Users\&lt;name&gt;\.config\lathe\lathe.toml</code></p>
-<p>Initialize the configuration directory and open <code>lathe.toml</code> in macOS TextEdit:</p>
+<p>Create the global config file <strong>by hand</strong> (do <strong>NOT</strong> use <code>lathe config init</code> and do <strong>NOT</strong> use <code>lathe models use</code>). If <code>open -e</code> complains the file doesn't exist, run the <code>touch</code> command included below first:</p>
 <div class="highlight"><pre><span></span><code>mkdir<span class="w"> </span>-p<span class="w"> </span>~/.config/lathe
-lathe<span class="w"> </span>config<span class="w"> </span>init<span class="w"> </span>--path<span class="w"> </span>~/.config/lathe/lathe.toml
+touch<span class="w"> </span>~/.config/lathe/lathe.toml
 open<span class="w"> </span>-e<span class="w"> </span>~/.config/lathe/lathe.toml
 </code></pre></div>
 
-<p>Replace the contents of <code>~/.config/lathe/lathe.toml</code> with the configuration matching your RAM tier:</p>
-<p><strong>Example A: 16 GB+ RAM (Recommended)</strong></p>
-<div class="highlight"><pre><span></span><code><span class="n">mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"auto"</span>
-
-<span class="k">[roles.coder]</span>
-<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
-<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M"</span>
-<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
-
-<span class="k">[roles.router]</span>
-<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
-<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"</span>
-<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
-
-<span class="k">[roles.planner]</span>
-<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
-<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"</span>
-<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
-</code></pre></div>
-
-<p><strong>Example B: 8 GB RAM / No Graphics Card (Single Mode)</strong></p>
-<div class="highlight"><pre><span></span><code><span class="n">mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"single"</span>
-
-<span class="k">[roles.coder]</span>
-<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
-<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"</span>
-<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
-
-<span class="k">[roles.router]</span>
-<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
-<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"</span>
-<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
+<p>Replace everything inside <code>~/.config/lathe/lathe.toml</code> with this complete configuration:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[settings]</span>
+<span class="n">mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"single"</span>
 
 <span class="k">[roles.planner]</span>
 <span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
 <span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"gemma4:e2b"</span>
 <span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
+
+<span class="k">[roles.coder]</span>
+<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
+<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"</span>
+<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
+
+<span class="k">[roles.router]</span>
+<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
+<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"</span>
+<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
 </code></pre></div>
 
-<p>Save the file in TextEdit (<code>Cmd + S</code>) and close TextEdit (<code>Cmd + Q</code>).</p>
-<div class="callout callout-warning">
-<div class="callout-title">⚠️ Warning</div>
-**Single-File Model Tag Required:**
-Always use the single-file model tag `hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M`. Never use `hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF`—the upstream Qwen repository distributes sharded split files that Ollama cannot assemble.
-</div>
-
-<div class="callout callout-important">
-<div class="callout-title">📌 Important</div>
-**Pulling Models Matching Your Config:**
-Ensure you have pulled the exact models matching your chosen configuration:
-- **For Example A (16 GB):**
-
-<div class="highlight"><pre><span></span><code>ollama<span class="w"> </span>pull<span class="w"> </span>hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M
-ollama<span class="w"> </span>pull<span class="w"> </span>hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M
-ollama<span class="w"> </span>pull<span class="w"> </span>nomic-embed-text
+<p>Save the file in TextEdit (<code>Cmd + S</code>) and close it.</p>
+<p><strong>✓ Check:</strong></p>
+<div class="highlight"><pre><span></span><code>ollama<span class="w"> </span>list
 </code></pre></div>
 
-
-- **For Example B (8 GB):**
-
-<div class="highlight"><pre><span></span><code>ollama<span class="w"> </span>pull<span class="w"> </span>hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M
-ollama<span class="w"> </span>pull<span class="w"> </span>gemma4:e2b
-ollama<span class="w"> </span>pull<span class="w"> </span>nomic-embed-text
-</code></pre></div>
-
-
-</div>
-
-<div class="callout callout-tip">
-<div class="callout-title">💡 Tip</div>
-**Project Directory Safety Guard:**
-Always `cd` into a project repository folder before running `lathe` (e.g. `cd ~/lathe-playground`). Lathe intentionally skips indexing and limits capabilities if launched directly in your home folder (`~`) or root (`/`) to protect your personal files.
-</div>
-
-<p><strong>✓ Check:</strong>
-Verify that all roles display <code>backend=ollama</code> and that diagnostic health checks pass:</p>
+<p><em>Expected output:</em> Lists <code>hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M</code>, <code>gemma4:e2b</code>, and <code>nomic-embed-text</code>.</p>
+<h4 id="step-6-verify-your-setup">Step 6 — Verify Your Setup<a class="headerlink" href="#step-6-verify-your-setup" title="Permanent link">&para;</a></h4>
+<p>Confirm every role uses the local <code>ollama</code> backend (none may say <code>hf</code>) and run the system health diagnostics (<code>HF_TOKEN</code> showing <code>Warning</code> is completely fine and optional for local Ollama setups).</p>
 <div class="highlight"><pre><span></span><code>lathe<span class="w"> </span>config<span class="w"> </span>show
 lathe<span class="w"> </span>doctor
 </code></pre></div>
 
-<p><em>Expected output:</em> <code>lathe config show</code> displays active roles pointing to your local Ollama models; <code>lathe doctor</code> reports <code>[Pass]</code> for Python, Git, and Ollama.</p>
-<h4 id="18-configure-optional-speed-settings">1.8 Configure Optional Speed Settings<a class="headerlink" href="#18-configure-optional-speed-settings" title="Permanent link">&para;</a></h4>
-<p>Speed up Ollama token generation and keep models warm in memory for 30 minutes.</p>
-<div class="highlight"><pre><span></span><code>launchctl<span class="w"> </span>setenv<span class="w"> </span>OLLAMA_KEEP_ALIVE<span class="w"> </span>30m
-launchctl<span class="w"> </span>setenv<span class="w"> </span>OLLAMA_FLASH_ATTENTION<span class="w"> </span><span class="m">1</span>
-launchctl<span class="w"> </span>setenv<span class="w"> </span>OLLAMA_KV_CACHE_TYPE<span class="w"> </span>q8_0
-</code></pre></div>
-
-<p>Quit Ollama from the top menu bar icon (click the llama icon → <strong>Quit Ollama</strong>) and reopen Ollama from your Applications folder.</p>
-<p><strong>✓ Check:</strong></p>
-<div class="highlight"><pre><span></span><code>lathe<span class="w"> </span>doctor
-</code></pre></div>
-
-<p><em>Expected output:</em> Ollama Service reports <code>[Pass] Online at http://localhost:11434</code>.</p>
-<h4 id="19-create-a-test-project-and-run-lathe">1.9 Create a Test Project and Run Lathe<a class="headerlink" href="#19-create-a-test-project-and-run-lathe" title="Permanent link">&para;</a></h4>
-<p>Always run Lathe inside a dedicated project directory with Git initialized.</p>
-<div class="highlight"><pre><span></span><code>mkdir<span class="w"> </span>-p<span class="w"> </span>~/lathe-playground<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>~/lathe-playground
+<p><strong>✓ Check:</strong>
+<code>lathe config show</code> lists <code>backend=ollama</code> for <code>planner</code>, <code>coder</code>, and <code>router</code> (none say <code>hf</code>), and <code>lathe doctor</code> prints <code>Pass</code> for Python, Git, and Ollama Service.</p>
+<h4 id="step-7-first-run">Step 7 — First Run<a class="headerlink" href="#step-7-first-run" title="Permanent link">&para;</a></h4>
+<p>Create and enter a dedicated project folder (never run Lathe in your home directory), initialize Git, start Lathe, and say <code>hi</code> (note: on CPU, the first answer can take 30–90 seconds while the model loads).</p>
+<div class="highlight"><pre><span></span><code>mkdir<span class="w"> </span>-p<span class="w"> </span>~/lathe-playground
+<span class="nb">cd</span><span class="w"> </span>~/lathe-playground
 git<span class="w"> </span>init<span class="w"> </span>-b<span class="w"> </span>main
-cat<span class="w"> </span><span class="s">&lt;&lt; 'EOF' &gt; calc.py</span>
-<span class="s">def add(a, b):</span>
-<span class="s">    return a + b</span>
-<span class="s">EOF</span>
-git<span class="w"> </span>add<span class="w"> </span>calc.py
-git<span class="w"> </span>-c<span class="w"> </span>user.name<span class="o">=</span><span class="s2">"Tester"</span><span class="w"> </span>-c<span class="w"> </span>user.email<span class="o">=</span><span class="s2">"test@lathe.ai"</span><span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">"initial commit"</span>
 lathe
 </code></pre></div>
 
-<p>When the <code>lathe&gt;</code> prompt appears, test your setup with your first message:</p>
-<div class="highlight"><pre><span></span><code>lathe&gt; what does calc.py do?
+<p>At the <code>lathe&gt;</code> prompt, type:</p>
+<div class="highlight"><pre><span></span><code>hi
 </code></pre></div>
 
-<p>Type <code>/exit</code> or press <code>Ctrl + D</code> to exit the session.</p>
-<h4 id="110-optional-configure-hugging-face-token-remote-planner">1.10 Optional: Configure Hugging Face Token (Remote Planner)<a class="headerlink" href="#110-optional-configure-hugging-face-token-remote-planner" title="Permanent link">&para;</a></h4>
-<p>If you want to use cloud-based reasoning models (such as <code>DeepSeek-R1</code>) for high-level planning, configure a free Hugging Face token.
-1. Generate a free read-only token at <a href="https://huggingface.co/settings/tokens">huggingface.co/settings/tokens</a>.
-2. Save it to your <code>~/.zshrc</code> profile:</p>
-<div class="highlight"><pre><span></span><code><span class="nb">echo</span><span class="w"> </span><span class="s1">'export HF_TOKEN="hf_your_token_here"'</span><span class="w"> </span>&gt;&gt;<span class="w"> </span>~/.zshrc
-<span class="nb">source</span><span class="w"> </span>~/.zshrc
-</code></pre></div>
-
-<div class="callout callout-warning">
-<div class="callout-title">⚠️ Warning</div>
-Never commit `HF_TOKEN` into any repository or paste it into `lathe.toml`. Lathe loads tokens strictly from environment variables.
+<p><strong>✓ Check:</strong>
+Lathe replies cleanly to <code>hi</code> in the terminal. Type <code>/exit</code> or press <code>Ctrl + D</code> to quit.</p>
+<div class="callout callout-caution">
+<div class="callout-title">🛑 Caution</div>
+**Common Mistakes — Read Before Troubleshooting**
+- **Running `lathe config init` and keeping its defaults:** Sets `planner` to `backend = "hf"` and causes `HF_TOKEN` errors (plus a sharded Qwen coder tag). **Fix:** Follow Path A or Path B above instead.
+- **Running `lathe models preset ...` while Ollama is closed:** Fails and writes nothing. **Fix:** Open the Ollama app, verify `ollama list` works, then rerun the preset command.
+- **Using `lathe models use` to fix the global config:** `lathe models use` only edits `./lathe.toml` in the current folder, never `~/.config/lathe/lathe.toml`.
+- **Using `hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF`:** Upstream repo is sharded and cannot be pulled. **Fix:** Always use `hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M`.
+- **Windows `"Failed to connect to Ollama at localhost"`:** Add `base_url = "http://127.0.0.1:11434"` to each `[roles.*]` block in `lathe.toml`.
+- **Pasting several commands on one line in PowerShell:** Causes syntax errors. **Fix:** Run one command per line.
+- **Running PowerShell as administrator / from `C:\WINDOWS\system32`:** Use a normal PowerShell window and `cd` into a project folder.
 </div>
 
+<p><em>(Optional performance tip for macOS: run <code>launchctl setenv OLLAMA_KEEP_ALIVE 30m</code>, <code>launchctl setenv OLLAMA_FLASH_ATTENTION 1</code>, and <code>launchctl setenv OLLAMA_KV_CACHE_TYPE q8_0</code>, then quit and reopen Ollama. Only if using cloud <code>backend = "hf"</code> models, set <code>export HF_TOKEN="hf_your_real_token"</code> in <code>~/.zshrc</code>; never commit or screenshot your token.)</em></p>
 <div style="page-break-before: always;"></div>
 
 <h3 id="windows-installation">Windows Installation<a class="headerlink" href="#windows-installation" title="Permanent link">&para;</a></h3>
-<p>Follow these steps using <strong>Windows PowerShell</strong>. To open PowerShell, press the <code>Windows Key</code>, type <code>PowerShell</code>, and press <code>Enter</code>.</p>
-<div class="callout callout-caution">
-<div class="callout-title">🛑 Caution</div>
-**Do not use Command Prompt (`cmd.exe`).**
-Always use Windows PowerShell or PowerShell 7 (`pwsh`). Legacy `cmd.exe` does not support Unix-compatible scripting or UTF-8 formatting.
-</div>
-
-<h4 id="21-allow-local-script-execution">2.1 Allow Local Script Execution<a class="headerlink" href="#21-allow-local-script-execution" title="Permanent link">&para;</a></h4>
-<p>Enable running signed PowerShell scripts on your user account.</p>
-<div class="highlight"><pre><span></span><code><span class="nb">Set-ExecutionPolicy</span> <span class="n">-Scope</span> <span class="n">CurrentUser</span> <span class="n">RemoteSigned</span>
-</code></pre></div>
-
-<p>When prompted to confirm the execution policy change, type <code>Y</code> and press <code>Enter</code>.</p>
-<p><strong>✓ Check:</strong></p>
-<div class="highlight"><pre><span></span><code><span class="nb">Get-ExecutionPolicy</span> <span class="n">-Scope</span> <span class="n">CurrentUser</span>
-</code></pre></div>
-
-<p><em>Expected output:</em> <code>RemoteSigned</code>.</p>
-<h4 id="22-install-the-uv-package-manager">2.2 Install the <code>uv</code> Package Manager<a class="headerlink" href="#22-install-the-uv-package-manager" title="Permanent link">&para;</a></h4>
-<p>Install Astral <code>uv</code> using the official Windows PowerShell installer script.</p>
+<p>Follow these steps in normal <strong>Windows PowerShell</strong> (not "Run as administrator", and <strong>not</strong> Command Prompt <code>cmd.exe</code>). Press the <code>Windows Key</code>, type <code>PowerShell</code>, and press <code>Enter</code>. Run <strong>one command per line</strong>.</p>
+<p><em>(If PowerShell says running scripts is disabled, run <code>Set-ExecutionPolicy -Scope CurrentUser RemoteSigned</code> and answer <code>Y</code> before Step 1.)</em></p>
+<h4 id="step-1-install-uv_1">Step 1 — Install <code>uv</code><a class="headerlink" href="#step-1-install-uv_1" title="Permanent link">&para;</a></h4>
+<p>Install Astral <code>uv</code> using the official Windows PowerShell installer.</p>
 <div class="highlight"><pre><span></span><code><span class="n">powershell</span> <span class="n">-ExecutionPolicy</span> <span class="n">ByPass</span> <span class="n">-c</span> <span class="s2">"irm https://astral.sh/uv/install.ps1 | iex"</span>
 </code></pre></div>
 
-<p>Close your PowerShell window and open a new PowerShell window so <code>uv</code> is available on your path.</p>
+<p><strong>Close and reopen PowerShell</strong> so <code>uv</code> is loaded into your <code>PATH</code>.</p>
 <p><strong>✓ Check:</strong></p>
 <div class="highlight"><pre><span></span><code><span class="n">uv</span> <span class="p">-</span><span class="n">-version</span>
 </code></pre></div>
 
 <p><em>Expected output:</em> <code>uv 0.x.x</code> (or newer).</p>
-<h4 id="23-install-git-for-windows">2.3 Install Git for Windows<a class="headerlink" href="#23-install-git-for-windows" title="Permanent link">&para;</a></h4>
-<p>Install Git using the Windows Package Manager (<code>winget</code>).</p>
+<h4 id="step-2-install-git_1">Step 2 — Install Git<a class="headerlink" href="#step-2-install-git_1" title="Permanent link">&para;</a></h4>
+<p>Install Git for Windows using <code>winget</code> so Lathe can manage repositories and <code>/undo</code> checkpoints.</p>
 <div class="highlight"><pre><span></span><code><span class="n">winget</span> <span class="n">install</span> <span class="p">-</span><span class="n">-id</span> <span class="n">Git</span><span class="p">.</span><span class="n">Git</span> <span class="n">-e</span>
 </code></pre></div>
 
-<p>Close and reopen your PowerShell window after installation completes.</p>
+<p><strong>Close and reopen PowerShell</strong> after installation finishes.</p>
 <p><strong>✓ Check:</strong></p>
 <div class="highlight"><pre><span></span><code><span class="n">git</span> <span class="p">-</span><span class="n">-version</span>
 </code></pre></div>
 
 <p><em>Expected output:</em> <code>git version 2.x.x.windows.x</code> (or newer).</p>
-<h4 id="24-install-lathe">2.4 Install Lathe<a class="headerlink" href="#24-install-lathe" title="Permanent link">&para;</a></h4>
-<p>Install Lathe in an isolated global tool environment and configure your shell path.</p>
+<h4 id="step-3-install-lathe_1">Step 3 — Install Lathe<a class="headerlink" href="#step-3-install-lathe_1" title="Permanent link">&para;</a></h4>
+<p>Install Lathe (or use the stable PyPI release <code>uv tool install lathe-agent</code>) and update your shell path.</p>
 <div class="highlight"><pre><span></span><code><span class="n">uv</span> <span class="n">tool</span> <span class="n">install</span> <span class="n">git</span><span class="p">+</span><span class="n">https</span><span class="p">://</span><span class="n">github</span><span class="p">.</span><span class="n">com</span><span class="p">/</span><span class="n">AdityaSurse</span><span class="p">/</span><span class="n">lathe</span>
 <span class="n">uv</span> <span class="n">tool</span> <span class="nb">update-shell</span>
 </code></pre></div>
 
-<p><em>(To install the stable PyPI release instead, run <code>uv tool install lathe-agent</code>.)</em></p>
-<p>Close and reopen your PowerShell window.</p>
+<p><em>(Stable PyPI alternative: <code>uv tool install lathe-agent</code>.)</em></p>
+<p><strong>Close and reopen PowerShell</strong> so the <code>lathe</code> command is recognized.</p>
 <p><strong>✓ Check:</strong></p>
 <div class="highlight"><pre><span></span><code><span class="n">lathe</span> <span class="p">-</span><span class="n">-version</span>
 </code></pre></div>
 
 <p><em>Expected output:</em> <code>lathe version 1.0.0</code> (or current version).</p>
-<h4 id="25-install-and-launch-ollama-for-windows">2.5 Install and Launch Ollama for Windows<a class="headerlink" href="#25-install-and-launch-ollama-for-windows" title="Permanent link">&para;</a></h4>
-<p>Install the Ollama local model runtime using <code>winget</code>.</p>
+<h4 id="step-4-install-ollama-and-start-it_1">Step 4 — Install Ollama and Start It<a class="headerlink" href="#step-4-install-ollama-and-start-it_1" title="Permanent link">&para;</a></h4>
+<p>Install Ollama using <code>winget</code> (or download from <a href="https://ollama.com/download/windows">ollama.com/download/windows</a>), then <strong>open Ollama from the Windows Start menu</strong> and confirm the llama icon appears in the system tray (bottom-right).</p>
 <div class="highlight"><pre><span></span><code><span class="n">winget</span> <span class="n">install</span> <span class="p">-</span><span class="n">-id</span> <span class="n">Ollama</span><span class="p">.</span><span class="n">Ollama</span> <span class="n">-e</span>
 </code></pre></div>
 
-<p><em>(Alternatively, download the official installer directly from <a href="https://ollama.com/download/windows">ollama.com/download/windows</a>.)</em></p>
-<p>Open Ollama from your Windows Start Menu. Confirm the llama icon appears in your Windows system tray (bottom-right corner).</p>
-<p><strong>✓ Check:</strong></p>
-<div class="highlight"><pre><span></span><code><span class="n">ollama</span> <span class="p">-</span><span class="n">-version</span>
+<p>Open Ollama from the Start menu, then verify:</p>
+<div class="highlight"><pre><span></span><code><span class="n">ollama</span> <span class="n">list</span>
 </code></pre></div>
 
-<p><em>Expected output:</em> <code>ollama version is 0.x.x</code> (or newer).</p>
-<h4 id="26-check-available-ram">2.6 Check Available RAM<a class="headerlink" href="#26-check-available-ram" title="Permanent link">&para;</a></h4>
-<p>Print your computer's total physical memory in gigabytes.</p>
+<p><strong>✓ Check:</strong>
+Running <code>ollama list</code> completes without connection errors.</p>
+<div class="callout callout-warning">
+<div class="callout-title">⚠️ Warning</div>
+**Do not continue until `ollama list` works — every later step needs Ollama running.**
+</div>
+
+<h4 id="step-5-check-your-ram-and-pick-one-path_1">Step 5 — Check Your RAM and Pick ONE Path<a class="headerlink" href="#step-5-check-your-ram-and-pick-one-path_1" title="Permanent link">&para;</a></h4>
+<p>Check your computer's installed RAM in gigabytes to pick Path A or Path B.</p>
 <div class="highlight"><pre><span></span><code><span class="no">[math]</span><span class="p">::</span><span class="n">Round</span><span class="p">((</span><span class="nb">Get-CimInstance</span> <span class="n">Win32_ComputerSystem</span><span class="p">).</span><span class="n">TotalPhysicalMemory</span> <span class="p">/</span> <span class="n">1GB</span><span class="p">)</span>
 </code></pre></div>
 
 <p><strong>✓ Check:</strong>
-PowerShell outputs your total RAM (e.g. <code>8</code>, <code>16</code>, <code>32</code>, or <code>64</code>).</p>
-<h4 id="27-download-models-for-your-ram-tier">2.7 Download Models for Your RAM Tier<a class="headerlink" href="#27-download-models-for-your-ram-tier" title="Permanent link">&para;</a></h4>
-<p>Download the pre-quantized models matching your hardware tier.</p>
-<p><strong>For 8 GB RAM Systems:</strong></p>
+PowerShell prints a whole number representing your RAM in GB (for example <code>8</code>, <code>16</code>, or <code>32</code>).</p>
+<h5 id="path-a-16-gb-ram-or-more-recommended_1">Path A — 16 GB RAM or More (Recommended)<a class="headerlink" href="#path-a-16-gb-ram-or-more-recommended_1" title="Permanent link">&para;</a></h5>
+<p>Run the <code>qwen</code> preset command, which downloads ~11 GB of models (<code>Qwen2.5-Coder-7B</code> coder, <code>Qwen2.5-Coder-1.5B</code> router, and <code>DeepSeek-R1-Distill-Qwen-7B</code> planner + reviewer) and writes <code>C:\Users\&lt;name&gt;\.config\lathe\lathe.toml</code>, then pull the embeddings model:</p>
+<div class="highlight"><pre><span></span><code><span class="n">lathe</span> <span class="n">models</span> <span class="n">preset</span> <span class="n">qwen</span> <span class="p">-</span><span class="n">-global</span>
+<span class="n">ollama</span> <span class="n">pull</span> <span class="n">nomic-embed-text</span>
+</code></pre></div>
+
+<p><em>(Alternative for Google Gemma models: <code>lathe models preset gemma --global</code>.)</em></p>
+<p><strong>✓ Check:</strong></p>
+<div class="highlight"><pre><span></span><code><span class="n">ollama</span> <span class="n">list</span>
+</code></pre></div>
+
+<p><em>Expected output:</em> Lists the downloaded Qwen/DeepSeek (or Gemma) models and <code>nomic-embed-text</code>. <em>(Note: if Windows reports a localhost connection error later, open <code>$HOME\.config\lathe\lathe.toml</code> in Notepad and add <code>base_url = "http://127.0.0.1:11434"</code> under each <code>[roles.*]</code> section.)</em></p>
+<h5 id="path-b-8-gb-ram-or-no-graphics-card_1">Path B — 8 GB RAM or No Graphics Card<a class="headerlink" href="#path-b-8-gb-ram-or-no-graphics-card_1" title="Permanent link">&para;</a></h5>
+<p>Pull the three lightweight models one line at a time:</p>
 <div class="highlight"><pre><span></span><code><span class="n">ollama</span> <span class="n">pull</span> <span class="n">hf</span><span class="p">.</span><span class="n">co</span><span class="p">/</span><span class="n">Qwen</span><span class="p">/</span><span class="n">Qwen2</span><span class="p">.</span><span class="n">5-Coder</span><span class="p">-</span><span class="n">1</span><span class="p">.</span><span class="n">5B-Instruct-GGUF</span><span class="p">:</span><span class="n">Q4_K_M</span>
 <span class="n">ollama</span> <span class="n">pull</span> <span class="n">gemma4</span><span class="p">:</span><span class="n">e2b</span>
 <span class="n">ollama</span> <span class="n">pull</span> <span class="n">nomic-embed-text</span>
 </code></pre></div>
 
-<p><strong>For 16 GB or Higher RAM Systems:</strong></p>
-<div class="highlight"><pre><span></span><code><span class="n">ollama</span> <span class="n">pull</span> <span class="n">hf</span><span class="p">.</span><span class="n">co</span><span class="p">/</span><span class="n">bartowski</span><span class="p">/</span><span class="n">Qwen2</span><span class="p">.</span><span class="n">5-Coder</span><span class="p">-</span><span class="n">7B-Instruct-GGUF</span><span class="p">:</span><span class="n">Q4_K_M</span>
-<span class="n">ollama</span> <span class="n">pull</span> <span class="n">hf</span><span class="p">.</span><span class="n">co</span><span class="p">/</span><span class="n">Qwen</span><span class="p">/</span><span class="n">Qwen2</span><span class="p">.</span><span class="n">5-Coder</span><span class="p">-</span><span class="n">1</span><span class="p">.</span><span class="n">5B-Instruct-GGUF</span><span class="p">:</span><span class="n">Q4_K_M</span>
-<span class="n">ollama</span> <span class="n">pull</span> <span class="n">nomic-embed-text</span>
-</code></pre></div>
-
-<p><strong>✓ Check:</strong></p>
-<div class="highlight"><pre><span></span><code><span class="n">ollama</span> <span class="n">list</span>
-</code></pre></div>
-
-<p><em>Expected output:</em> A table displaying your pulled models.</p>
-<h4 id="28-set-up-your-global-config-required">2.8 Set up your global config (required)<a class="headerlink" href="#28-set-up-your-global-config-required" title="Permanent link">&para;</a></h4>
-<p>Lathe requires a global configuration file defining the exact local models for coding, planning, and routing. On Windows, this file is located at:
-- <code>C:\Users\&lt;name&gt;\.config\lathe\lathe.toml</code> (or <code>$HOME\.config\lathe\lathe.toml</code>)</p>
-<p>In Windows PowerShell, run the following commands <strong>one line at a time</strong> to create the folder, initialize <code>lathe.toml</code>, and open it in Notepad:</p>
+<p>Create the global config file (<code>C:\Users\&lt;name&gt;\.config\lathe\lathe.toml</code>) <strong>by hand</strong> (do <strong>NOT</strong> use <code>lathe config init</code> and do <strong>NOT</strong> use <code>lathe models use</code>). Click <strong>Yes</strong> when Notepad asks to create the new file:</p>
 <div class="highlight"><pre><span></span><code><span class="nb">New-Item</span> <span class="n">-ItemType</span> <span class="n">Directory</span> <span class="n">-Force</span> <span class="n">-Path</span> <span class="s2">"$HOME\.config\lathe"</span>
-<span class="n">lathe</span> <span class="n">config</span> <span class="n">init</span> <span class="p">-</span><span class="n">-path</span> <span class="s2">"$HOME\.config\lathe\lathe.toml"</span>
 <span class="n">notepad</span> <span class="s2">"$HOME\.config\lathe\lathe.toml"</span>
 </code></pre></div>
 
-<p>Replace the contents of <code>$HOME\.config\lathe\lathe.toml</code> with the configuration matching your RAM tier:</p>
-<p><strong>Example A: 16 GB+ RAM (Recommended)</strong></p>
-<div class="highlight"><pre><span></span><code><span class="n">mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"auto"</span>
-
-<span class="k">[roles.coder]</span>
-<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
-<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M"</span>
-<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
-<span class="n">base_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"http://127.0.0.1:11434"</span>
-
-<span class="k">[roles.router]</span>
-<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
-<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"</span>
-<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
-<span class="n">base_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"http://127.0.0.1:11434"</span>
-
-<span class="k">[roles.planner]</span>
-<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
-<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"</span>
-<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
-<span class="n">base_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"http://127.0.0.1:11434"</span>
-</code></pre></div>
-
-<p><strong>Example B: 8 GB RAM / No Graphics Card (Single Mode)</strong></p>
-<div class="highlight"><pre><span></span><code><span class="n">mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"single"</span>
-
-<span class="k">[roles.coder]</span>
-<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
-<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"</span>
-<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
-<span class="n">base_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"http://127.0.0.1:11434"</span>
-
-<span class="k">[roles.router]</span>
-<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
-<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"</span>
-<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
-<span class="n">base_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"http://127.0.0.1:11434"</span>
+<p>Paste this complete file into Notepad (note the <code>base_url</code> line in every role for Windows):</p>
+<div class="highlight"><pre><span></span><code><span class="k">[settings]</span>
+<span class="n">mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"single"</span>
 
 <span class="k">[roles.planner]</span>
 <span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
 <span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"gemma4:e2b"</span>
 <span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
 <span class="n">base_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"http://127.0.0.1:11434"</span>
+
+<span class="k">[roles.coder]</span>
+<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
+<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"</span>
+<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
+<span class="n">base_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"http://127.0.0.1:11434"</span>
+
+<span class="k">[roles.router]</span>
+<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
+<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"</span>
+<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
+<span class="n">base_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"http://127.0.0.1:11434"</span>
 </code></pre></div>
 
-<p>Save the file in Notepad (<code>Ctrl + S</code>) and close Notepad.</p>
-<div class="callout callout-warning">
-<div class="callout-title">⚠️ Warning</div>
-**Single-File Model Tag Required:**
-Always use the single-file model tag `hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M`. Never pull `hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF` directly—upstream Qwen distributes split chunks that Ollama cannot assemble.
-</div>
+<p>Save the file (<code>Ctrl + S</code>) and close Notepad.</p>
+<p><strong>✓ Check:</strong></p>
+<div class="highlight"><pre><span></span><code><span class="n">ollama</span> <span class="n">list</span>
+</code></pre></div>
 
-<div class="callout callout-important">
-<div class="callout-title">📌 Important</div>
-**Windows Best Practices:**
-1. **Use normal PowerShell**: Run commands in standard Windows PowerShell (not "Run as administrator").
-2. **Run one command per line**: Never paste multiple commands onto a single line in PowerShell.
-3. **Verify Ollama daemon**: Always open the Ollama app from the Start menu before running `lathe`, and confirm the llama icon appears in the system tray.
-4. **Pull matching models**: Run `ollama list` and pull the models specified in your config:
-- *For 16 GB:* `ollama pull hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M` and `ollama pull hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M`
-- *For 8 GB:* `ollama pull hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M` and `ollama pull gemma4:e2b`
-</div>
-
-<div class="callout callout-tip">
-<div class="callout-title">💡 Tip</div>
-**Always Work Inside a Project Folder:**
-Always `cd` into a project repository before starting `lathe` (e.g. `cd $HOME\lathe-playground`). Never launch Lathe from your home directory or `C:\WINDOWS\system32`.
-</div>
-
-<p><strong>✓ Check:</strong>
-Verify that all roles display <code>backend=ollama</code> and diagnostics pass:</p>
+<p><em>Expected output:</em> Lists <code>hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M</code>, <code>gemma4:e2b</code>, and <code>nomic-embed-text</code>.</p>
+<h4 id="step-6-verify-your-setup_1">Step 6 — Verify Your Setup<a class="headerlink" href="#step-6-verify-your-setup_1" title="Permanent link">&para;</a></h4>
+<p>Confirm every role displays <code>backend=ollama</code> (none may say <code>hf</code>) and check diagnostics (<code>HF_TOKEN</code> showing <code>Warning</code> is fine and optional).</p>
 <div class="highlight"><pre><span></span><code><span class="n">lathe</span> <span class="n">config</span> <span class="n">show</span>
 <span class="n">lathe</span> <span class="n">doctor</span>
 </code></pre></div>
 
-<p><em>Expected output:</em> Configuration tree displays <code>backend=ollama</code> for all roles, and <code>lathe doctor</code> reports <code>[Pass]</code>.</p>
-<h4 id="29-configure-optional-speed-settings">2.9 Configure Optional Speed Settings<a class="headerlink" href="#29-configure-optional-speed-settings" title="Permanent link">&para;</a></h4>
-<p>Configure environment variables to optimize Ollama throughput and memory retention on Windows.</p>
-<div class="highlight"><pre><span></span><code><span class="n">setx</span> <span class="n">OLLAMA_KEEP_ALIVE</span> <span class="n">30m</span>
-<span class="n">setx</span> <span class="n">OLLAMA_FLASH_ATTENTION</span> <span class="n">1</span>
-<span class="n">setx</span> <span class="n">OLLAMA_KV_CACHE_TYPE</span> <span class="n">q8_0</span>
-</code></pre></div>
-
-<p>Right-click the llama icon in the Windows system tray, select <strong>Quit Ollama</strong>, and relaunch Ollama from the Start Menu.</p>
-<p><strong>✓ Check:</strong></p>
-<div class="highlight"><pre><span></span><code><span class="n">lathe</span> <span class="n">doctor</span>
-</code></pre></div>
-
-<p><em>Expected output:</em> Ollama Service displays <code>[Pass] Online at http://localhost:11434</code>.</p>
-<h4 id="210-create-a-test-project-and-run-lathe">2.10 Create a Test Project and Run Lathe<a class="headerlink" href="#210-create-a-test-project-and-run-lathe" title="Permanent link">&para;</a></h4>
-<p>Initialize a clean project workspace and start an interactive session.</p>
+<p><strong>✓ Check:</strong>
+<code>lathe config show</code> shows <code>backend=ollama</code> for <code>planner</code>, <code>coder</code>, and <code>router</code> (none say <code>hf</code>), and <code>lathe doctor</code> shows <code>Pass</code> for Python, Git, and Ollama Service.</p>
+<h4 id="step-7-first-run_1">Step 7 — First Run<a class="headerlink" href="#step-7-first-run_1" title="Permanent link">&para;</a></h4>
+<p>Create and enter a dedicated project folder (never run Lathe from your home folder or <code>C:\WINDOWS\system32</code>), initialize Git, start Lathe, and say <code>hi</code> (note: on CPU, the first answer can take 30–90 seconds while the model loads).</p>
 <div class="highlight"><pre><span></span><code><span class="nb">New-Item</span> <span class="n">-ItemType</span> <span class="n">Directory</span> <span class="n">-Force</span> <span class="n">-Path</span> <span class="s2">"$HOME\lathe-playground"</span>
 <span class="nb">Set-Location</span> <span class="s2">"$HOME\lathe-playground"</span>
 <span class="n">git</span> <span class="n">init</span> <span class="n">-b</span> <span class="n">main</span>
-<span class="nb">Set-Content</span> <span class="n">-Path</span> <span class="n">calc</span><span class="p">.</span><span class="n">py</span> <span class="n">-Value</span> <span class="sh">@"</span>
-<span class="sh">def add(a, b):</span>
-<span class="sh">    return a + b</span>
-<span class="sh">"@</span>
-<span class="n">git</span> <span class="n">add</span> <span class="n">calc</span><span class="p">.</span><span class="n">py</span>
-<span class="n">git</span> <span class="n">-c</span> <span class="n">user</span><span class="p">.</span><span class="n">name</span><span class="p">=</span><span class="s2">"Tester"</span> <span class="n">-c</span> <span class="n">user</span><span class="p">.</span><span class="n">email</span><span class="p">=</span><span class="s2">"test@lathe.ai"</span> <span class="n">commit</span> <span class="n">-m</span> <span class="s2">"initial commit"</span>
 <span class="n">lathe</span>
 </code></pre></div>
 
-<p>When the <code>lathe&gt;</code> prompt appears, ask a test question:</p>
-<div class="highlight"><pre><span></span><code>lathe&gt; what does calc.py do?
+<p>At the <code>lathe&gt;</code> prompt, type:</p>
+<div class="highlight"><pre><span></span><code>hi
 </code></pre></div>
 
-<p>Type <code>/exit</code> or press <code>Ctrl + D</code> to exit.</p>
-<h4 id="211-optional-configure-hugging-face-token-remote-planner">2.11 Optional: Configure Hugging Face Token (Remote Planner)<a class="headerlink" href="#211-optional-configure-hugging-face-token-remote-planner" title="Permanent link">&para;</a></h4>
-<p>If using cloud reasoning models for planning, set your Hugging Face API key in your user environment:</p>
-<div class="highlight"><pre><span></span><code><span class="n">setx</span> <span class="n">HF_TOKEN</span> <span class="s2">"hf_your_token_here"</span>
-</code></pre></div>
+<p><strong>✓ Check:</strong>
+Lathe replies to <code>hi</code> in PowerShell. Type <code>/exit</code> or press <code>Ctrl + D</code> to quit.</p>
+<div class="callout callout-caution">
+<div class="callout-title">🛑 Caution</div>
+**Common Mistakes — Read Before Troubleshooting**
+- **Running `lathe config init` and keeping its defaults:** Sets `planner` to `backend = "hf"` and causes `HF_TOKEN` errors (plus a sharded Qwen coder tag). **Fix:** Follow Path A or Path B above instead.
+- **Running `lathe models preset ...` while Ollama is closed:** Fails and writes nothing. **Fix:** Open Ollama from the Start menu, check `ollama list`, then rerun the preset command.
+- **Using `lathe models use` to fix the global config:** `lathe models use` only edits `./lathe.toml` in the current folder, never `$HOME\.config\lathe\lathe.toml`.
+- **Using `hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF`:** Upstream repo is sharded and cannot be pulled. **Fix:** Always use `hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M`.
+- **Windows `"Failed to connect to Ollama at localhost"`:** Add `base_url = "http://127.0.0.1:11434"` to each `[roles.*]` block in `lathe.toml`.
+- **Pasting several commands on one line in PowerShell:** Fails with positional parameter errors. **Fix:** Run one command per line.
+- **Running PowerShell as administrator / from `C:\WINDOWS\system32`:** Use a normal PowerShell window and `cd` into a project folder.
+</div>
 
-<p>Close and reopen your PowerShell window so the new environment variable is loaded.</p>
+<p><em>(Optional Windows tips: set <code>setx HF_TOKEN "hf_your_real_token"</code> only if using cloud <code>backend = "hf"</code> models, then reopen PowerShell; never commit or screenshot your token. If exposed, revoke it on huggingface.co → Settings → Access Tokens.)</em></p>
 <div style="page-break-before: always;"></div>
 
 <h3 id="linux-installation">Linux Installation<a class="headerlink" href="#linux-installation" title="Permanent link">&para;</a></h3>
-<p>Follow these steps on Ubuntu, Debian, Fedora, Arch Linux, or any modern Linux distribution.</p>
-<div class="callout callout-note">
-<div class="callout-title">ℹ️ Note</div>
-**Package Manager Notice:**
-The commands below use `apt` (Ubuntu/Debian). On **Fedora/RHEL**, substitute `sudo dnf install -y git curl`. On **Arch Linux**, substitute `sudo pacman -S --noconfirm git curl`.
-</div>
-
-<h4 id="31-install-system-prerequisites">3.1 Install System Prerequisites<a class="headerlink" href="#31-install-system-prerequisites" title="Permanent link">&para;</a></h4>
-<p>Install Git and Curl from your system's package repository.</p>
-<div class="highlight"><pre><span></span><code>sudo<span class="w"> </span>apt<span class="w"> </span>update<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>sudo<span class="w"> </span>apt<span class="w"> </span>install<span class="w"> </span>-y<span class="w"> </span>git<span class="w"> </span>curl
+<p>Follow these steps in your Linux terminal (commands below use <code>apt</code> for Ubuntu/Debian; on Fedora use <code>dnf</code> and on Arch use <code>pacman</code>).</p>
+<h4 id="step-1-install-uv_2">Step 1 — Install <code>uv</code><a class="headerlink" href="#step-1-install-uv_2" title="Permanent link">&para;</a></h4>
+<p>Ensure <code>curl</code> is installed and install Astral <code>uv</code>.</p>
+<div class="highlight"><pre><span></span><code>sudo<span class="w"> </span>apt<span class="w"> </span>update<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>sudo<span class="w"> </span>apt<span class="w"> </span>install<span class="w"> </span>-y<span class="w"> </span>curl
+curl<span class="w"> </span>-LsSf<span class="w"> </span>https://astral.sh/uv/install.sh<span class="w"> </span><span class="p">|</span><span class="w"> </span>sh
 </code></pre></div>
 
-<p><strong>✓ Check:</strong></p>
-<div class="highlight"><pre><span></span><code>git<span class="w"> </span>--version<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>curl<span class="w"> </span>--version
-</code></pre></div>
-
-<p><em>Expected output:</em> Version lines for both <code>git</code> and <code>curl</code>.</p>
-<h4 id="32-install-the-uv-package-manager">3.2 Install the <code>uv</code> Package Manager<a class="headerlink" href="#32-install-the-uv-package-manager" title="Permanent link">&para;</a></h4>
-<p>Install Astral <code>uv</code> using the standalone shell script.</p>
-<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-LsSf<span class="w"> </span>https://astral.sh/uv/install.sh<span class="w"> </span><span class="p">|</span><span class="w"> </span>sh
-</code></pre></div>
-
-<p>Close and reopen your terminal (or run <code>source $HOME/.local/bin/env</code> if prompted).</p>
+<p><strong>Close and reopen your terminal</strong> so <code>uv</code> is on your <code>PATH</code>.</p>
 <p><strong>✓ Check:</strong></p>
 <div class="highlight"><pre><span></span><code>uv<span class="w"> </span>--version
 </code></pre></div>
 
 <p><em>Expected output:</em> <code>uv 0.x.x</code> (or newer).</p>
-<h4 id="33-install-lathe">3.3 Install Lathe<a class="headerlink" href="#33-install-lathe" title="Permanent link">&para;</a></h4>
-<p>Install the Lathe agent into an isolated global tool environment and update your shell path.</p>
+<h4 id="step-2-install-git_2">Step 2 — Install Git<a class="headerlink" href="#step-2-install-git_2" title="Permanent link">&para;</a></h4>
+<p>Install Git so Lathe can manage repositories and create <code>/undo</code> checkpoints.</p>
+<div class="highlight"><pre><span></span><code>sudo<span class="w"> </span>apt<span class="w"> </span>install<span class="w"> </span>-y<span class="w"> </span>git
+</code></pre></div>
+
+<p><strong>✓ Check:</strong></p>
+<div class="highlight"><pre><span></span><code>git<span class="w"> </span>--version
+</code></pre></div>
+
+<p><em>Expected output:</em> <code>git version 2.x.x</code> (or newer).</p>
+<h4 id="step-3-install-lathe_2">Step 3 — Install Lathe<a class="headerlink" href="#step-3-install-lathe_2" title="Permanent link">&para;</a></h4>
+<p>Install Lathe (or use the stable PyPI release <code>uv tool install lathe-agent</code>) and update your shell <code>PATH</code>.</p>
 <div class="highlight"><pre><span></span><code>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>git+https://github.com/AdityaSurse/lathe
 uv<span class="w"> </span>tool<span class="w"> </span>update-shell
 </code></pre></div>
 
-<p><em>(To install the stable PyPI release instead, run <code>uv tool install lathe-agent</code>.)</em></p>
-<p>Close and reopen your terminal.</p>
+<p><em>(Stable PyPI alternative: <code>uv tool install lathe-agent</code>.)</em></p>
+<p><strong>Close and reopen your terminal</strong> so <code>lathe</code> is recognized.</p>
 <p><strong>✓ Check:</strong></p>
 <div class="highlight"><pre><span></span><code>lathe<span class="w"> </span>--version
 </code></pre></div>
 
 <p><em>Expected output:</em> <code>lathe version 1.0.0</code> (or current version).</p>
-<h4 id="34-install-and-enable-ollama">3.4 Install and Enable Ollama<a class="headerlink" href="#34-install-and-enable-ollama" title="Permanent link">&para;</a></h4>
-<p>Install Ollama as a system service using the official Linux installation script.</p>
+<h4 id="step-4-install-ollama-and-start-it_2">Step 4 — Install Ollama and Start It<a class="headerlink" href="#step-4-install-ollama-and-start-it_2" title="Permanent link">&para;</a></h4>
+<p>Install Ollama via the official script and start the <code>ollama</code> system service.</p>
 <div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-fsSL<span class="w"> </span>https://ollama.com/install.sh<span class="w"> </span><span class="p">|</span><span class="w"> </span>sh
-</code></pre></div>
-
-<p><strong>✓ Check:</strong></p>
-<div class="highlight"><pre><span></span><code>ollama<span class="w"> </span>--version
-systemctl<span class="w"> </span>status<span class="w"> </span>ollama<span class="w"> </span>--no-pager
-</code></pre></div>
-
-<p><em>Expected output:</em> Ollama version and service status showing <code>active (running)</code>.</p>
-<h4 id="35-check-available-ram">3.5 Check Available RAM<a class="headerlink" href="#35-check-available-ram" title="Permanent link">&para;</a></h4>
-<p>Inspect your system memory to select the right model tier.</p>
-<div class="highlight"><pre><span></span><code>free<span class="w"> </span>-h
-</code></pre></div>
-
-<p><strong>✓ Check:</strong>
-Check the <code>Mem: total</code> line (e.g. <code>7.8Gi</code> or <code>15.5Gi</code> or <code>31.2Gi</code>).</p>
-<h4 id="36-download-models-for-your-ram-tier">3.6 Download Models for Your RAM Tier<a class="headerlink" href="#36-download-models-for-your-ram-tier" title="Permanent link">&para;</a></h4>
-<p>Download model weights matching your system capacity.</p>
-<p><strong>For 8 GB RAM Systems:</strong></p>
-<div class="highlight"><pre><span></span><code>ollama<span class="w"> </span>pull<span class="w"> </span>hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M
-ollama<span class="w"> </span>pull<span class="w"> </span>gemma4:e2b
-ollama<span class="w"> </span>pull<span class="w"> </span>nomic-embed-text
-</code></pre></div>
-
-<p><strong>For 16 GB or Higher RAM Systems:</strong></p>
-<div class="highlight"><pre><span></span><code>ollama<span class="w"> </span>pull<span class="w"> </span>hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M
-ollama<span class="w"> </span>pull<span class="w"> </span>hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M
-ollama<span class="w"> </span>pull<span class="w"> </span>nomic-embed-text
+sudo<span class="w"> </span>systemctl<span class="w"> </span>start<span class="w"> </span>ollama
 </code></pre></div>
 
 <p><strong>✓ Check:</strong></p>
 <div class="highlight"><pre><span></span><code>ollama<span class="w"> </span>list
 </code></pre></div>
 
-<p><em>Expected output:</em> List of downloaded model tags and file sizes.</p>
-<h4 id="37-set-up-your-global-config-required">3.7 Set up your global config (required)<a class="headerlink" href="#37-set-up-your-global-config-required" title="Permanent link">&para;</a></h4>
-<p>Lathe requires a global configuration file defining the local models to use for each agent role. On Linux, this file is located at:
-- <code>~/.config/lathe/lathe.toml</code></p>
-<p>Initialize the configuration directory and open <code>lathe.toml</code> in <code>nano</code>:</p>
-<div class="highlight"><pre><span></span><code>mkdir<span class="w"> </span>-p<span class="w"> </span>~/.config/lathe
-lathe<span class="w"> </span>config<span class="w"> </span>init<span class="w"> </span>--path<span class="w"> </span>~/.config/lathe/lathe.toml
-nano<span class="w"> </span>~/.config/lathe/lathe.toml
-</code></pre></div>
-
-<p>Replace the contents of <code>~/.config/lathe/lathe.toml</code> with the configuration matching your RAM tier:</p>
-<p><strong>Example A: 16 GB+ RAM (Recommended)</strong></p>
-<div class="highlight"><pre><span></span><code><span class="n">mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"auto"</span>
-
-<span class="k">[roles.coder]</span>
-<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
-<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M"</span>
-<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
-
-<span class="k">[roles.router]</span>
-<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
-<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"</span>
-<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
-
-<span class="k">[roles.planner]</span>
-<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
-<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"</span>
-<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
-</code></pre></div>
-
-<p><strong>Example B: 8 GB RAM / No Graphics Card (Single Mode)</strong></p>
-<div class="highlight"><pre><span></span><code><span class="n">mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"single"</span>
-
-<span class="k">[roles.coder]</span>
-<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
-<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"</span>
-<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
-
-<span class="k">[roles.router]</span>
-<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
-<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"</span>
-<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
-
-<span class="k">[roles.planner]</span>
-<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
-<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"gemma4:e2b"</span>
-<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
-</code></pre></div>
-
-<p>In <code>nano</code>, save the file by pressing <code>Ctrl + O</code> then <code>Enter</code>, and exit with <code>Ctrl + X</code>.</p>
+<p><em>Expected output:</em> Returns cleanly without connection errors.</p>
 <div class="callout callout-warning">
 <div class="callout-title">⚠️ Warning</div>
-**Single-File Model Tag Required:**
-Always use the single-file model tag `hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M`. Never use `hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF`—upstream Qwen distributes split chunks that Ollama cannot assemble.
+**Do not continue until `ollama list` works — every later step needs Ollama running.**
 </div>
 
-<div class="callout callout-important">
-<div class="callout-title">📌 Important</div>
-**Pulling Models Matching Your Config:**
-Ensure you have pulled the exact models configured in your TOML:
-- **For Example A (16 GB):**
+<h4 id="step-5-check-your-ram-and-pick-one-path_2">Step 5 — Check Your RAM and Pick ONE Path<a class="headerlink" href="#step-5-check-your-ram-and-pick-one-path_2" title="Permanent link">&para;</a></h4>
+<p>Inspect your available RAM in gigabytes to choose between Path A and Path B.</p>
+<div class="highlight"><pre><span></span><code>free<span class="w"> </span>-h
+</code></pre></div>
 
-<div class="highlight"><pre><span></span><code>ollama<span class="w"> </span>pull<span class="w"> </span>hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M
-ollama<span class="w"> </span>pull<span class="w"> </span>hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M
+<p><strong>✓ Check:</strong>
+Look at the <code>Mem: total</code> value (for example <code>7.8Gi</code>, <code>15.5Gi</code>, or <code>31.2Gi</code>).</p>
+<h5 id="path-a-16-gb-ram-or-more-recommended_2">Path A — 16 GB RAM or More (Recommended)<a class="headerlink" href="#path-a-16-gb-ram-or-more-recommended_2" title="Permanent link">&para;</a></h5>
+<p>Run the <code>qwen</code> preset command, which downloads ~11 GB of local models (<code>Qwen2.5-Coder-7B</code> coder, <code>Qwen2.5-Coder-1.5B</code> router, and <code>DeepSeek-R1-Distill-Qwen-7B</code> planner + reviewer) and writes <code>~/.config/lathe/lathe.toml</code>, then pull the embeddings model:</p>
+<div class="highlight"><pre><span></span><code>lathe<span class="w"> </span>models<span class="w"> </span>preset<span class="w"> </span>qwen<span class="w"> </span>--global
 ollama<span class="w"> </span>pull<span class="w"> </span>nomic-embed-text
 </code></pre></div>
 
+<p><em>(Alternative for Google Gemma models: <code>lathe models preset gemma --global</code>.)</em></p>
+<p><strong>✓ Check:</strong></p>
+<div class="highlight"><pre><span></span><code>ollama<span class="w"> </span>list
+</code></pre></div>
 
-- **For Example B (8 GB):**
-
+<p><em>Expected output:</em> Lists the downloaded Qwen/DeepSeek (or Gemma) models and <code>nomic-embed-text</code>.</p>
+<h5 id="path-b-8-gb-ram-or-no-graphics-card_2">Path B — 8 GB RAM or No Graphics Card<a class="headerlink" href="#path-b-8-gb-ram-or-no-graphics-card_2" title="Permanent link">&para;</a></h5>
+<p>Pull the lightweight 1.5B and 2B models first:</p>
 <div class="highlight"><pre><span></span><code>ollama<span class="w"> </span>pull<span class="w"> </span>hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M
 ollama<span class="w"> </span>pull<span class="w"> </span>gemma4:e2b
 ollama<span class="w"> </span>pull<span class="w"> </span>nomic-embed-text
 </code></pre></div>
 
+<p>Create <code>~/.config/lathe/lathe.toml</code> <strong>by hand</strong> (do <strong>NOT</strong> use <code>lathe config init</code> and do <strong>NOT</strong> use <code>lathe models use</code>) in <code>nano</code>:</p>
+<div class="highlight"><pre><span></span><code>mkdir<span class="w"> </span>-p<span class="w"> </span>~/.config/lathe
+nano<span class="w"> </span>~/.config/lathe/lathe.toml
+</code></pre></div>
 
-</div>
+<p>Paste this complete file into <code>nano</code> (replace everything if anything is already there):</p>
+<div class="highlight"><pre><span></span><code><span class="k">[settings]</span>
+<span class="n">mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"single"</span>
 
-<div class="callout callout-tip">
-<div class="callout-title">💡 Tip</div>
-**Project Directory Safety Guard:**
-Always `cd` into a project repository before starting `lathe` (e.g. `cd ~/lathe-playground`). Never run Lathe directly from your home directory or `/`.
-</div>
+<span class="k">[roles.planner]</span>
+<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
+<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"gemma4:e2b"</span>
+<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
 
-<p><strong>✓ Check:</strong>
-Verify that all roles display <code>backend=ollama</code> and diagnostics pass:</p>
+<span class="k">[roles.coder]</span>
+<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
+<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"</span>
+<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
+
+<span class="k">[roles.router]</span>
+<span class="n">backend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama"</span>
+<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M"</span>
+<span class="n">context_window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
+</code></pre></div>
+
+<p>Save in <code>nano</code> (<code>Ctrl + O</code>, <code>Enter</code>) and exit (<code>Ctrl + X</code>).</p>
+<p><strong>✓ Check:</strong></p>
+<div class="highlight"><pre><span></span><code>ollama<span class="w"> </span>list
+</code></pre></div>
+
+<p><em>Expected output:</em> Lists <code>hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M</code>, <code>gemma4:e2b</code>, and <code>nomic-embed-text</code>.</p>
+<h4 id="step-6-verify-your-setup_2">Step 6 — Verify Your Setup<a class="headerlink" href="#step-6-verify-your-setup_2" title="Permanent link">&para;</a></h4>
+<p>Confirm every role displays <code>backend=ollama</code> (none may say <code>hf</code>) and run diagnostics (<code>HF_TOKEN</code> showing <code>Warning</code> is fine and optional).</p>
 <div class="highlight"><pre><span></span><code>lathe<span class="w"> </span>config<span class="w"> </span>show
 lathe<span class="w"> </span>doctor
 </code></pre></div>
 
-<p><em>Expected output:</em> <code>lathe config show</code> displays active roles pointing to your local Ollama models; <code>lathe doctor</code> reports <code>[Pass]</code>.</p>
-<h4 id="38-configure-optional-speed-settings">3.8 Configure Optional Speed Settings<a class="headerlink" href="#38-configure-optional-speed-settings" title="Permanent link">&para;</a></h4>
-<p>Configure Ollama service environment variables for 30-minute model persistence and flash attention.
-Run <code>sudo systemctl edit ollama</code> and add the following lines:</p>
-<div class="highlight"><pre><span></span><code><span class="k">[Service]</span>
-<span class="na">Environment</span><span class="o">=</span><span class="s">"OLLAMA_KEEP_ALIVE=30m"</span>
-<span class="na">Environment</span><span class="o">=</span><span class="s">"OLLAMA_FLASH_ATTENTION=1"</span>
-<span class="na">Environment</span><span class="o">=</span><span class="s">"OLLAMA_KV_CACHE_TYPE=q8_0"</span>
-</code></pre></div>
-
-<p>Save the file and restart the Ollama daemon:</p>
-<div class="highlight"><pre><span></span><code>sudo<span class="w"> </span>systemctl<span class="w"> </span>restart<span class="w"> </span>ollama
-</code></pre></div>
-
-<p><strong>✓ Check:</strong></p>
-<div class="highlight"><pre><span></span><code>systemctl<span class="w"> </span>status<span class="w"> </span>ollama<span class="w"> </span>--no-pager
-</code></pre></div>
-
-<p><em>Expected output:</em> <code>Active: active (running)</code>.</p>
-<h4 id="39-create-a-test-project-and-run-lathe">3.9 Create a Test Project and Run Lathe<a class="headerlink" href="#39-create-a-test-project-and-run-lathe" title="Permanent link">&para;</a></h4>
-<p>Set up a clean test directory and launch your first session.</p>
-<div class="highlight"><pre><span></span><code>mkdir<span class="w"> </span>-p<span class="w"> </span>~/lathe-playground<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>~/lathe-playground
+<p><strong>✓ Check:</strong>
+<code>lathe config show</code> lists <code>backend=ollama</code> for <code>planner</code>, <code>coder</code>, and <code>router</code>, and <code>lathe doctor</code> reports <code>Pass</code> for Python, Git, and Ollama Service.</p>
+<h4 id="step-7-first-run_2">Step 7 — First Run<a class="headerlink" href="#step-7-first-run_2" title="Permanent link">&para;</a></h4>
+<p>Create and enter a dedicated project folder (never run Lathe from your home directory or <code>/</code>), initialize Git, start Lathe, and say <code>hi</code> (note: on CPU, the first answer can take 30–90 seconds while the model loads).</p>
+<div class="highlight"><pre><span></span><code>mkdir<span class="w"> </span>-p<span class="w"> </span>~/lathe-playground
+<span class="nb">cd</span><span class="w"> </span>~/lathe-playground
 git<span class="w"> </span>init<span class="w"> </span>-b<span class="w"> </span>main
-cat<span class="w"> </span><span class="s">&lt;&lt; 'EOF' &gt; calc.py</span>
-<span class="s">def add(a, b):</span>
-<span class="s">    return a + b</span>
-<span class="s">EOF</span>
-git<span class="w"> </span>add<span class="w"> </span>calc.py
-git<span class="w"> </span>-c<span class="w"> </span>user.name<span class="o">=</span><span class="s2">"Tester"</span><span class="w"> </span>-c<span class="w"> </span>user.email<span class="o">=</span><span class="s2">"test@lathe.ai"</span><span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">"initial commit"</span>
 lathe
 </code></pre></div>
 
-<p>At the <code>lathe&gt;</code> prompt, ask:</p>
-<div class="highlight"><pre><span></span><code>lathe&gt; what does calc.py do?
+<p>At the <code>lathe&gt;</code> prompt, type:</p>
+<div class="highlight"><pre><span></span><code>hi
 </code></pre></div>
 
-<p>Type <code>/exit</code> or press <code>Ctrl + D</code> to exit.</p>
-<h4 id="310-optional-configure-hugging-face-token-remote-planner">3.10 Optional: Configure Hugging Face Token (Remote Planner)<a class="headerlink" href="#310-optional-configure-hugging-face-token-remote-planner" title="Permanent link">&para;</a></h4>
-<p>If you wish to use remote planning models, add your Hugging Face API key to <code>~/.bashrc</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="nb">echo</span><span class="w"> </span><span class="s1">'export HF_TOKEN="hf_your_token_here"'</span><span class="w"> </span>&gt;&gt;<span class="w"> </span>~/.bashrc
-<span class="nb">source</span><span class="w"> </span>~/.bashrc
-</code></pre></div>
+<p><strong>✓ Check:</strong>
+Lathe responds to <code>hi</code>. Type <code>/exit</code> or press <code>Ctrl + D</code> to quit.</p>
+<div class="callout callout-caution">
+<div class="callout-title">🛑 Caution</div>
+**Common Mistakes — Read Before Troubleshooting**
+- **Running `lathe config init` and keeping its defaults:** Sets `planner` to `backend = "hf"` and causes `HF_TOKEN` errors (plus a sharded Qwen coder tag). **Fix:** Follow Path A or Path B above instead.
+- **Running `lathe models preset ...` while Ollama is closed:** Fails and writes nothing. **Fix:** Start Ollama (`sudo systemctl start ollama`), verify `ollama list`, then rerun the preset command.
+- **Using `lathe models use` to fix the global config:** `lathe models use` only edits `./lathe.toml` in the current folder, never `~/.config/lathe/lathe.toml`.
+- **Using `hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF`:** Upstream repo is sharded and cannot be pulled. **Fix:** Always use `hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M`.
+- **Windows `"Failed to connect to Ollama at localhost"`:** Add `base_url = "http://127.0.0.1:11434"` to each `[roles.*]` block in `lathe.toml`.
+- **Pasting several commands on one line in PowerShell:** Fails with positional parameter errors. **Fix:** Run one command per line.
+- **Running PowerShell as administrator / from `C:\WINDOWS\system32`:** Use a normal PowerShell window and `cd` into a project folder.
+</div>
 
+<p><em>(Optional performance tip for Linux: add <code>OLLAMA_KEEP_ALIVE=30m</code> via <code>sudo systemctl edit ollama</code> and run <code>sudo systemctl restart ollama</code>. Only if using cloud <code>backend = "hf"</code> models, set <code>export HF_TOKEN="hf_your_real_token"</code> in <code>~/.bashrc</code>; never commit or screenshot your token.)</em></p>
 <hr />
 <h3 id="no-graphics-card-running-on-cpu">No Graphics Card? Running on CPU<a class="headerlink" href="#no-graphics-card-running-on-cpu" title="Permanent link">&para;</a></h3>
-<p>You do not need a dedicated GPU (NVIDIA, AMD, or Apple Silicon) to run Lathe. Thanks to Ollama's CPU vectorization and compact quantized GGUF models, Lathe runs cleanly on standard multi-core CPUs:</p>
+<p>You do not need a dedicated GPU (NVIDIA, AMD, or Apple Silicon) to run Lathe. Ollama executes compact quantized GGUF models across standard multi-core CPUs:</p>
 <ul>
-<li><strong>Recommended CPU Models</strong>: Use lightweight models such as <code>hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M</code> or <code>gemma4:e2b</code>. These occupy only ~1.2 GB of system RAM.</li>
-<li><strong>Initial Load Latency</strong>: On CPU, the very first response can take <strong>30–90 seconds</strong> while Ollama maps the weights into memory and allocates KV cache tensors. Subsequent responses stream significantly faster.</li>
-<li><strong>Enforce Single Mode</strong>: In your global <code>lathe.toml</code>, set <code>mode = "single"</code>. Single mode keeps only one model loaded at any time, preventing system swapping and thread contention.</li>
-<li><strong>Optional Cloud Offload for Planning</strong>: If you want high-capacity reasoning without local CPU strain, configure <code>roles.planner.backend = "hf"</code> with a model that has Inference Providers enabled on its Hugging Face page (such as <code>deepseek-ai/DeepSeek-R1</code> or <code>Qwen/Qwen2.5-Coder-32B-Instruct</code>). This allows free cloud inference for planning while keeping local code execution entirely on your machine.</li>
+<li><strong>Follow Path B</strong>: Use <code>gemma4:e2b</code> and <code>hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M</code> (~1.2 GB RAM each) with <code>[settings] mode = "single"</code>.</li>
+<li><strong>Expect 30–90 seconds for the first answer</strong>: Ollama loads weights into system RAM on the first prompt; follow-up responses stream much faster.</li>
+<li><strong>Optional cloud planner</strong>: If you want heavier planning without local CPU load, configure <code>[roles.planner]</code> with <code>backend = "hf"</code> using a model that has Inference Providers enabled on Hugging Face and set <code>HF_TOKEN</code>.</li>
 </ul>
 <hr />
 <h3 id="updating-lathe">Updating Lathe<a class="headerlink" href="#updating-lathe" title="Permanent link">&para;</a></h3>
-<p>To update Lathe to the latest version across any operating system, use <code>uv tool</code>:</p>
-<p><strong>Updating from GitHub (Latest Development Version):</strong></p>
+<p>To update Lathe to the latest build across any OS:</p>
 <div class="highlight"><pre><span></span><code>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>--force<span class="w"> </span>git+https://github.com/AdityaSurse/lathe
 </code></pre></div>
 
-<p><em>(On Windows PowerShell, run the exact same command).</em></p>
-<p><strong>Updating from PyPI (Stable Version):</strong></p>
-<div class="highlight"><pre><span></span><code>uv<span class="w"> </span>tool<span class="w"> </span>upgrade<span class="w"> </span>lathe-agent
-</code></pre></div>
-
+<p><em>(Or update the stable PyPI package with <code>uv tool upgrade lathe-agent</code>.)</em></p>
 <p><strong>✓ Check:</strong></p>
 <div class="highlight"><pre><span></span><code>lathe<span class="w"> </span>--version
 </code></pre></div>
 
-<p><em>Expected output:</em> Displays the newly updated version string.</p>
+<p><em>Expected output:</em> Displays the updated version string.</p>
 <hr />
 <h3 id="uninstalling-lathe">Uninstalling Lathe<a class="headerlink" href="#uninstalling-lathe" title="Permanent link">&para;</a></h3>
-<p>To cleanly remove Lathe, its configuration files, and downloaded model weights from your system:</p>
-<h4 id="1-uninstall-the-lathe-cli-executable">1. Uninstall the Lathe CLI Executable<a class="headerlink" href="#1-uninstall-the-lathe-cli-executable" title="Permanent link">&para;</a></h4>
-<div class="highlight"><pre><span></span><code>uv<span class="w"> </span>tool<span class="w"> </span>uninstall<span class="w"> </span>lathe-agent
-</code></pre></div>
-
-<h4 id="2-remove-configuration-and-cache-directories">2. Remove Configuration and Cache Directories<a class="headerlink" href="#2-remove-configuration-and-cache-directories" title="Permanent link">&para;</a></h4>
-<ul>
-<li><strong>macOS / Linux:</strong>
-  <code>bash
-  rm -rf ~/.config/lathe ~/.lathe</code></li>
-<li><strong>Windows (PowerShell):</strong>
-  <code>powershell
-  Remove-Item -Recurse -Force "$HOME\.config\lathe", "$HOME\.lathe"</code></li>
-</ul>
-<h4 id="3-optional-remove-ollama-models-to-free-disk-space">3. (Optional) Remove Ollama Models to Free Disk Space<a class="headerlink" href="#3-optional-remove-ollama-models-to-free-disk-space" title="Permanent link">&para;</a></h4>
-<p>If you wish to delete downloaded model weights:</p>
-<div class="highlight"><pre><span></span><code>ollama<span class="w"> </span>rm<span class="w"> </span>hf.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M
-ollama<span class="w"> </span>rm<span class="w"> </span>hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M
-ollama<span class="w"> </span>rm<span class="w"> </span>nomic-embed-text
-</code></pre></div>
-
+<ol>
+<li><strong>Uninstall Lathe:</strong> <code>uv tool uninstall lathe-agent</code></li>
+<li><strong>Remove configuration &amp; cache:</strong> <code>rm -rf ~/.config/lathe ~/.lathe</code> (macOS/Linux) or <code>Remove-Item -Recurse -Force "$HOME\.config\lathe", "$HOME\.lathe"</code> (PowerShell).</li>
+<li><strong>Remove pulled models (optional):</strong> <code>ollama rm hf.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M</code>, <code>ollama rm gemma4:e2b</code>, <code>ollama rm nomic-embed-text</code>.</li>
+</ol>
 <hr />
 <hr />
 <div style="page-break-before: always;"></div>
@@ -1340,9 +1132,9 @@ flowchart TD
 <tbody>
 <tr>
 <td style="text-align: center;"><strong>1</strong></td>
-<td style="text-align: left;">Global config warning in <code>lathe doctor</code>, or wrong models in banner</td>
-<td style="text-align: left;"><code>lathe.toml</code> does not exist or points to wrong models</td>
-<td style="text-align: left;">Initialize <code>lathe.toml</code> with <code>lathe config init</code> and verify with <code>lathe config show</code>.</td>
+<td style="text-align: left;">Global config warning in <code>lathe doctor</code>, wrong models in banner, or <code>HF_TOKEN</code> error after <code>lathe config init</code></td>
+<td style="text-align: left;"><code>lathe.toml</code> missing, or <code>lathe config init</code> defaults left in place (<code>planner</code> = <code>hf</code>, sharded 7B Qwen tag)</td>
+<td style="text-align: left;">Follow <strong>Path A</strong> (<code>lathe models preset qwen --global</code> with Ollama running) or <strong>Path B</strong> (create <code>~/.config/lathe/lathe.toml</code> by hand), then verify with <code>lathe config show</code>.</td>
 </tr>
 <tr>
 <td style="text-align: center;"><strong>2</strong></td>
@@ -1364,9 +1156,9 @@ flowchart TD
 </tr>
 <tr>
 <td style="text-align: center;"><strong>5</strong></td>
-<td style="text-align: left;"><code>Error: Unknown model preset 'fast'</code></td>
-<td style="text-align: left;">Preset <code>'fast'</code> does not exist in Lathe</td>
-<td style="text-align: left;">Use valid presets: <code>qwen</code>, <code>gemma</code>, <code>mixed</code>, or set roles manually.</td>
+<td style="text-align: left;"><code>Error: Unknown model preset '&lt;name&gt;'</code></td>
+<td style="text-align: left;">Only <code>qwen</code>, <code>gemma</code>, and <code>mixed</code> presets exist</td>
+<td style="text-align: left;">Use <code>qwen</code>, <code>gemma</code>, or <code>mixed</code> (Path A), or configure <code>~/.config/lathe/lathe.toml</code> by hand for 8 GB RAM / CPU (Path B).</td>
 </tr>
 <tr>
 <td style="text-align: center;"><strong>6</strong></td>
@@ -1458,21 +1250,25 @@ lathe<span class="w"> </span>config<span class="w"> </span>show
 
 <hr />
 <h3 id="common-problems-exact-fixes">Common Problems &amp; Exact Fixes<a class="headerlink" href="#common-problems-exact-fixes" title="Permanent link">&para;</a></h3>
-<h4 id="41-global-config-warning-in-lathe-doctor-or-wrong-models-in-banner">4.1 Global Config Warning in <code>lathe doctor</code>, or Wrong Models in Banner<a class="headerlink" href="#41-global-config-warning-in-lathe-doctor-or-wrong-models-in-banner" title="Permanent link">&para;</a></h4>
-<p><strong>Cause:</strong> Lathe could not locate a global <code>lathe.toml</code> in your user config folder, or the file has invalid TOML syntax.</p>
-<p><strong>Fix:</strong> Create the folder and initialize a fresh configuration file:
-- <strong>Windows (PowerShell — run one command per line):</strong>
-  <code>powershell
-  New-Item -ItemType Directory -Force -Path "$HOME\.config\lathe"
-  lathe config init --path "$HOME\.config\lathe\lathe.toml"
-  notepad "$HOME\.config\lathe\lathe.toml"
-  lathe config show</code>
-- <strong>macOS / Linux:</strong>
+<h4 id="41-global-config-warning-in-lathe-doctor-wrong-models-in-banner-or-hf_token-error-after-lathe-config-init">4.1 Global Config Warning in <code>lathe doctor</code>, Wrong Models in Banner, or <code>HF_TOKEN</code> Error After <code>lathe config init</code><a class="headerlink" href="#41-global-config-warning-in-lathe-doctor-wrong-models-in-banner-or-hf_token-error-after-lathe-config-init" title="Permanent link">&para;</a></h4>
+<p><strong>Cause:</strong> No global <code>lathe.toml</code> exists yet, <code>lathe models use</code> edited only <code>./lathe.toml</code> instead of the global file, or <code>lathe config init</code> was run and its default template was left unchanged (<code>lathe config init</code> sets <code>planner</code> to <code>backend = "hf"</code> which errors without <code>HF_TOKEN</code>, and sets <code>coder</code> to the sharded upstream Qwen 7B tag).</p>
+<p><strong>Fix:</strong> Configure your global config using <strong>Path A</strong> or <strong>Path B</strong> from Chapter 3:
+- <strong>Path A (16 GB+ RAM, Ollama already running):</strong>
   <code>bash
-  mkdir -p ~/.config/lathe
-  lathe config init --path ~/.config/lathe/lathe.toml
-  open -e ~/.config/lathe/lathe.toml   # on Linux: nano ~/.config/lathe/lathe.toml
-  lathe config show</code></p>
+  lathe models preset qwen --global
+  lathe config show</code>
+- <strong>Path B (8 GB RAM / No GPU — write <code>~/.config/lathe/lathe.toml</code> by hand):</strong>
+  - <strong>Windows (PowerShell):</strong>
+    <code>powershell
+    New-Item -ItemType Directory -Force -Path "$HOME\.config\lathe"
+    notepad "$HOME\.config\lathe\lathe.toml"</code>
+    Paste the complete Path B configuration (with <code>base_url = "http://127.0.0.1:11434"</code> in every role), save (<code>Ctrl + S</code>), and run <code>lathe config show</code>.
+  - <strong>macOS / Linux:</strong>
+    <code>bash
+    mkdir -p ~/.config/lathe
+    touch ~/.config/lathe/lathe.toml
+    open -e ~/.config/lathe/lathe.toml   # on Linux: nano ~/.config/lathe/lathe.toml</code>
+    Paste the complete Path B configuration, save, and run <code>lathe config show</code> to confirm every role shows <code>backend=ollama</code>.</p>
 <h4 id="42-agent-stopped-failed-to-connect-to-ollama-at-httplocalhost11434">4.2 "Agent Stopped: Failed to connect to Ollama at http://localhost:11434"<a class="headerlink" href="#42-agent-stopped-failed-to-connect-to-ollama-at-httplocalhost11434" title="Permanent link">&para;</a></h4>
 <p><strong>Cause:</strong> The Ollama background process is not active, or Windows networking failed to resolve <code>localhost</code> over IPv6.</p>
 <p><strong>Fix:</strong>
@@ -1506,13 +1302,10 @@ lathe<span class="w"> </span>config<span class="w"> </span>show
   sudo systemctl start ollama
   systemctl status ollama --no-pager</code>
 <em>Tip:</em> Right-click the Ollama llama icon in your menu bar or system tray and enable <strong>Start at login</strong> so Ollama is always ready when your machine boots.</p>
-<h4 id="45-error-unknown-model-preset-fast">4.5 "Error: Unknown model preset 'fast'"<a class="headerlink" href="#45-error-unknown-model-preset-fast" title="Permanent link">&para;</a></h4>
-<p><strong>Cause:</strong> The preset <code>'fast'</code> does not exist in Lathe. Built-in presets are strictly: <code>'qwen'</code>, <code>'gemma'</code>, and <code>'mixed'</code>.</p>
-<p><strong>Fix:</strong> Apply a supported preset, or configure roles directly in <code>lathe.toml</code>:
-- <strong>Windows (PowerShell):</strong>
-  <code>powershell
-  lathe models preset qwen --global</code>
-- <strong>macOS / Linux:</strong>
+<h4 id="45-error-unknown-model-preset">4.5 "Error: Unknown model preset '<name>'"<a class="headerlink" href="#45-error-unknown-model-preset" title="Permanent link">&para;</a></h4>
+<p><strong>Cause:</strong> Only three built-in presets exist in Lathe: <code>qwen</code>, <code>gemma</code>, and <code>mixed</code>. Any other preset name (and there is no preset for 8 GB RAM / no GPU) will raise this error.</p>
+<p><strong>Fix:</strong> For 16 GB+ RAM use a supported preset with Ollama running (Path A); for 8 GB RAM / no GPU configure your global <code>lathe.toml</code> by hand (Path B):
+- <strong>Windows (PowerShell) / macOS / Linux (16 GB+ RAM):</strong>
   <code>bash
   lathe models preset qwen --global</code></p>
 <h4 id="46-model-not-found-not-pulled">4.6 Model Not Found / Not Pulled<a class="headerlink" href="#46-model-not-found-not-pulled" title="Permanent link">&para;</a></h4>
@@ -1576,6 +1369,7 @@ Never share, screenshot, or commit your `HF_TOKEN`. If accidentally exposed, rev
    On CPU, the very first generation can take 30–90 seconds while weights load into RAM. Subsequent tokens stream faster.
 2. If throughput remains under 5 tokens/sec, switch your coder to the lightweight 1.5B model and enforce <code>mode = "single"</code> in <code>~/.config/lathe/lathe.toml</code>:
    ```toml
+   [settings]
    mode = "single"</p>
 <p>[roles.coder]
    backend = "ollama"
@@ -1634,7 +1428,7 @@ Never share, screenshot, or commit your `HF_TOKEN`. If accidentally exposed, rev
 <p><strong>Cause:</strong> Multiple PowerShell commands were pasted simultaneously on a single line, or a multi-line Unix shell script was pasted into PowerShell.</p>
 <p><strong>Fix:</strong> Run commands <strong>one line at a time</strong> in PowerShell, or join distinct commands using a semicolon (<code>;</code>):</p>
 <div class="highlight"><pre><span></span><code><span class="c"># Correct syntax:</span>
-<span class="nb">New-Item</span> <span class="n">-ItemType</span> <span class="n">Directory</span> <span class="n">-Force</span> <span class="n">-Path</span> <span class="s2">"$HOME\.config\lathe"</span> <span class="p">;</span> <span class="n">lathe</span> <span class="n">config</span> <span class="n">init</span> <span class="p">-</span><span class="n">-path</span> <span class="s2">"$HOME\.config\lathe\lathe.toml"</span>
+<span class="nb">New-Item</span> <span class="n">-ItemType</span> <span class="n">Directory</span> <span class="n">-Force</span> <span class="n">-Path</span> <span class="s2">"$HOME\lathe-playground"</span> <span class="p">;</span> <span class="nb">Set-Location</span> <span class="s2">"$HOME\lathe-playground"</span>
 </code></pre></div>
 
 <h4 id="418-lathe-shows-an-old-version-eg-v100">4.18 Lathe Shows an Old Version (e.g. v1.0.0)<a class="headerlink" href="#418-lathe-shows-an-old-version-eg-v100" title="Permanent link">&para;</a></h4>
@@ -2187,23 +1981,23 @@ lathe<span class="w"> </span>bench<span class="w"> </span>--limit<span class="w"
 
 <h4 id="lathe-config"><code>lathe config</code><a class="headerlink" href="#lathe-config" title="Permanent link">&para;</a></h4>
 <p>Inspect and manage configuration files.</p>
-<div class="highlight"><pre><span></span><code>lathe<span class="w"> </span>config<span class="w"> </span>init<span class="w">            </span><span class="c1"># Initialize lathe.toml (default qwen preset)</span>
-lathe<span class="w"> </span>config<span class="w"> </span>init<span class="w"> </span>--preset<span class="w"> </span>gemma<span class="w">  </span><span class="c1"># Initialize with Google Gemma preset</span>
-lathe<span class="w"> </span>config<span class="w"> </span>path<span class="w">            </span><span class="c1"># Print paths of global and project lathe.toml</span>
-lathe<span class="w"> </span>config<span class="w"> </span>show<span class="w">            </span><span class="c1"># Display active merged TOML configuration</span>
-lathe<span class="w"> </span>config<span class="w"> </span>get<span class="w"> </span>&lt;KEY&gt;<span class="w">       </span><span class="c1"># Read value (e.g. lathe config get settings.mode)</span>
-lathe<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span>&lt;KEY&gt;<span class="w"> </span>&lt;VAL&gt;<span class="w"> </span><span class="c1"># Write value (e.g. lathe config set settings.mode dual)</span>
+<div class="highlight"><pre><span></span><code>lathe<span class="w"> </span>config<span class="w"> </span>init<span class="w">                 </span><span class="c1"># Initialize ./lathe.toml template (planner defaults to backend='hf'; pass --preset qwen|gemma|mixed for local Ollama)</span>
+lathe<span class="w"> </span>config<span class="w"> </span>init<span class="w"> </span>--preset<span class="w"> </span>gemma<span class="w">  </span><span class="c1"># Initialize ./lathe.toml with Google Gemma preset</span>
+lathe<span class="w"> </span>config<span class="w"> </span>path<span class="w">                 </span><span class="c1"># Print paths of global and project lathe.toml</span>
+lathe<span class="w"> </span>config<span class="w"> </span>show<span class="w">                 </span><span class="c1"># Display active merged TOML configuration</span>
+lathe<span class="w"> </span>config<span class="w"> </span>get<span class="w"> </span>&lt;KEY&gt;<span class="w">            </span><span class="c1"># Read value (e.g. lathe config get settings.mode)</span>
+lathe<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span>&lt;KEY&gt;<span class="w"> </span>&lt;VAL&gt;<span class="w">      </span><span class="c1"># Write value (e.g. lathe config set settings.mode dual)</span>
 </code></pre></div>
 
 <h4 id="lathe-models"><code>lathe models</code><a class="headerlink" href="#lathe-models" title="Permanent link">&para;</a></h4>
 <p>Inspect and configure local, remote, and preset models.</p>
 <div class="highlight"><pre><span></span><code>lathe<span class="w"> </span>models<span class="w"> </span>presets<span class="w">         </span><span class="c1"># List available presets (qwen, gemma, mixed) with pull status</span>
-lathe<span class="w"> </span>models<span class="w"> </span>preset<span class="w"> </span>&lt;NAME&gt;<span class="w">   </span><span class="c1"># Pull models for preset and apply to lathe.toml (e.g. lathe models preset gemma)</span>
+lathe<span class="w"> </span>models<span class="w"> </span>preset<span class="w"> </span>&lt;NAME&gt;<span class="w">   </span><span class="c1"># Pull models for preset (with Ollama running) and apply to ./lathe.toml (add --global for ~/.config/lathe/lathe.toml)</span>
 lathe<span class="w"> </span>models<span class="w"> </span>search<span class="w"> </span>&lt;QUERY&gt;<span class="w">  </span><span class="c1"># Search GGUF repositories on Hugging Face Hub</span>
 lathe<span class="w"> </span>models<span class="w"> </span>pull<span class="w"> </span>&lt;REPO_ID&gt;<span class="w">  </span><span class="c1"># Download and register model in Ollama</span>
 lathe<span class="w"> </span>models<span class="w"> </span>list<span class="w">            </span><span class="c1"># Show local Ollama models with RAM estimates</span>
 lathe<span class="w"> </span>models<span class="w"> </span>probe<span class="w"> </span>&lt;MODEL&gt;<span class="w">   </span><span class="c1"># Test model tool calling and JSON capabilities</span>
-lathe<span class="w"> </span>models<span class="w"> </span>use<span class="w"> </span>&lt;MODEL&gt;<span class="w">     </span><span class="c1"># Set model as active coder in lathe.toml</span>
+lathe<span class="w"> </span>models<span class="w"> </span>use<span class="w"> </span>&lt;MODEL&gt;<span class="w">     </span><span class="c1"># Set model as active coder in project ./lathe.toml only (never modifies global config)</span>
 </code></pre></div>
 
 <h4 id="lathe-merge"><code>lathe merge</code><a class="headerlink" href="#lathe-merge" title="Permanent link">&para;</a></h4>

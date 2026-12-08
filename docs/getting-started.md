@@ -11,13 +11,11 @@ This guide walks you through installing Lathe, verifying your local environment,
 [Astral uv](https://astral.sh/uv) provides isolated, high-speed Python tool execution:
 
 ```bash
-uv tool install lathe-agent
+uv tool install git+https://github.com/AdityaSurse/lathe
+uv tool update-shell
 ```
 
-To include model merging with `mergekit`:
-```bash
-uv tool install "lathe-agent[merge]"
-```
+*(Stable PyPI release alternative: `uv tool install lathe-agent`. To include model merging with `mergekit`: `uv tool install "lathe-agent[merge]"`.)*
 
 ### Option 2: pipx
 
@@ -26,6 +24,8 @@ pipx install lathe-agent
 ```
 
 ### Option 3: Quick Install One-Liners
+
+> **Note:** `install.sh` and `install.ps1` install **uv + Lathe only**. Afterward, you must still complete Steps 4–6 in the Installation Guide: start Ollama (`ollama list` must work), configure your global config (`~/.config/lathe/lathe.toml`) via Path A (`lathe models preset qwen --global`) or Path B (8 GB / CPU manual config), and verify with `lathe config show` and `lathe doctor`.
 
 **Linux / macOS:**
 ```bash
@@ -41,9 +41,10 @@ irm https://raw.githubusercontent.com/adityasurse/lathe/main/install.ps1 | iex
 
 ## Environment Health Check
 
-Before your first session, verify that your local runtime (such as Ollama) and tools are properly detected:
+Before your first session, make sure Ollama is running (`ollama list` works) and your global config points all roles to `backend = "ollama"`, then verify:
 
 ```bash
+lathe config show
 lathe doctor
 ```
 
