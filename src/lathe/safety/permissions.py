@@ -7,7 +7,7 @@ import json
 import os
 import re
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -214,12 +214,14 @@ class PermissionEngine:
         workspace_root: Path | str,
         mode: PermissionMode = PermissionMode.DEFAULT,
         input_handler: Callable[[str], str] | None = None,
+        async_prompt_handler: Callable[[dict[str, Any]], Awaitable[Any]] | None = None,
         console: Console | None = None,
         custom_blocklist: list[str] | None = None,
     ) -> None:
         self.workspace_root = Path(workspace_root).resolve()
         self.mode = mode
         self.input_handler = input_handler
+        self.async_prompt_handler = async_prompt_handler
         self.console = console or Console()
         self.custom_blocklist = custom_blocklist or []
         self.store = PermissionsStore(self.workspace_root)
@@ -235,13 +237,8 @@ class PermissionEngine:
             )
             self.warned_yolo = True
 
-    def check_permission(
-        self,
-        tool: Any,
-        args: dict[str, Any],
-        ctx: Any = None,
-    ) -> PermissionResult:
-        """Evaluate authorization policy for a proposed tool invocation."""
+    def _evaluate_policy(self, tool: Any, args: dict[str, Any]) -> PermissionResult | None:
+        """Evaluate non-interactive permission rules; return None when interactive approval is needed."""
         risk_level = getattr(tool, "risk_level", "read")
         tool_name = getattr(tool, "name", "unknown")
 
@@ -265,6 +262,8 @@ class PermissionEngine:
         # 3. Check persistent 'always allow' patterns from .lathe/permissions.json
         if command and self.store.is_always_allowed(command):
             return PermissionResult(decision=PermissionDecision.ALLOW)
+        if not command and self.store.is_always_allowed(f"{tool_name}"):
+            return PermissionResult(decision=PermissionDecision.ALLOW)
 
         # 4. Mode-based automated rules
         if self.mode == PermissionMode.YOLO:
@@ -275,7 +274,115 @@ class PermissionEngine:
             # --auto approves write tools (write_file, edit_file), but still asks for shell
             return PermissionResult(decision=PermissionDecision.ALLOW)
 
-        # 5. Interactive confirmation prompt
+        return None
+
+    def _apply_decision(
+        self,
+        raw_choice: Any,
+        tool_name: str,
+        command: str,
+    ) -> PermissionResult:
+        """Normalize interactive or remote permission decision into PermissionResult."""
+        if isinstance(raw_choice, PermissionResult):
+            return raw_choice
+
+        if isinstance(raw_choice, dict):
+            user_choice = str(raw_choice.get("decision", "deny")).strip().lower()
+            message = raw_choice.get("message")
+            edited_cmd = raw_choice.get("edited_command")
+        else:
+            user_choice = str(raw_choice).strip().lower()
+            message = None
+            edited_cmd = None
+
+        if user_choice in ("y", "yes", "allow"):
+            return PermissionResult(decision=PermissionDecision.ALLOW)
+
+        if user_choice in ("n", "no", "deny"):
+            if message:
+                return PermissionResult(
+                    decision=PermissionDecision.DENY,
+                    message_to_model=f"Denied by user: {message}",
+                )
+            return PermissionResult(
+                decision=PermissionDecision.DENY,
+                reason="Action denied by user.",
+            )
+
+        if user_choice in ("a", "always"):
+            if command:
+                first_word = command.split()[0] if command.split() else command
+                pattern = f"{first_word}*"
+            else:
+                pattern = f"{tool_name}*"
+            self.store.add_always_allow(pattern)
+            self.console.print(f"[dim]Added '{pattern}' to .lathe/permissions.json[/dim]")
+            return PermissionResult(decision=PermissionDecision.ALLOW)
+
+        if user_choice in ("e", "edit") and command:
+            new_cmd = str(edited_cmd) if edited_cmd is not None else self._get_input(
+                "Edit command: ", default=command
+            )
+            blocked, _rule = is_blocked_command(new_cmd, self.custom_blocklist)
+            if blocked:
+                return PermissionResult(
+                    decision=PermissionDecision.DENY,
+                    reason=f"Edited command '{new_cmd}' is blocked by security policy.",
+                )
+            return PermissionResult(
+                decision=PermissionDecision.EDIT,
+                edited_command=new_cmd,
+            )
+
+        if user_choice in ("d",):
+            msg = str(message) if message is not None else self._get_input("Message for the agent: ")
+            return PermissionResult(
+                decision=PermissionDecision.DENY,
+                message_to_model=f"Denied by user: {msg}",
+            )
+
+        return PermissionResult(
+            decision=PermissionDecision.DENY,
+            reason="Unrecognized option; action denied.",
+        )
+
+    def check_permission(
+        self,
+        tool: Any,
+        args: dict[str, Any],
+        ctx: Any = None,
+    ) -> PermissionResult:
+        """Evaluate authorization policy for a proposed tool invocation."""
+        early = self._evaluate_policy(tool, args)
+        if early is not None:
+            return early
+        return self._prompt_user(tool, args)
+
+    async def check_permission_async(
+        self,
+        tool: Any,
+        args: dict[str, Any],
+        ctx: Any = None,
+    ) -> PermissionResult:
+        """Asynchronously evaluate authorization policy, supporting WebSocket callbacks."""
+        early = self._evaluate_policy(tool, args)
+        if early is not None:
+            return early
+
+        if self.async_prompt_handler is not None:
+            tool_name = getattr(tool, "name", "unknown")
+            risk_level = getattr(tool, "risk_level", "write")
+            command = str(args.get("command", ""))
+            payload = {
+                "tool_name": tool_name,
+                "arguments": dict(args),
+                "risk_level": risk_level,
+                "command": command,
+                "path": str(args.get("path", "")),
+            }
+            raw_choice = await self.async_prompt_handler(payload)
+            return self._apply_decision(raw_choice, tool_name, command)
+
         return self._prompt_user(tool, args)
 
     def _prompt_user(self, tool: Any, args: dict[str, Any]) -> PermissionResult:

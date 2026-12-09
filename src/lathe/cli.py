@@ -1201,5 +1201,24 @@ def bench_cmd(
         raise typer.Exit(code=1) from exc
 
 
+@app.command(name="serve")
+def serve_command(
+    port: int = typer.Option(
+        7420,
+        "--port",
+        "-p",
+        help="Port to bind the local HTTP/WebSocket server on (127.0.0.1 only).",
+    ),
+) -> None:
+    """Start the local FastAPI/WebSocket API server on 127.0.0.1."""
+    try:
+        from lathe.server.app import run_server
+
+        run_server(port=port)
+    except RuntimeError as exc:
+        console.print(f"[red]Error:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+
 if __name__ == "__main__":
     app()

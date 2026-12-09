@@ -135,7 +135,15 @@ class Tool(ABC):
                 if hasattr(validated_args, "model_dump")
                 else (args if isinstance(args, dict) else {})
             )
-            perm_result = context.permission_engine.check_permission(self, raw_dict, context)
+            if (
+                hasattr(context.permission_engine, "check_permission_async")
+                and getattr(context.permission_engine, "async_prompt_handler", None) is not None
+            ):
+                perm_result = await context.permission_engine.check_permission_async(
+                    self, raw_dict, context
+                )
+            else:
+                perm_result = context.permission_engine.check_permission(self, raw_dict, context)
             if perm_result.is_denied:
                 denied_msg = (
                     perm_result.message_to_model

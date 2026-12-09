@@ -20,7 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
@@ -227,6 +227,7 @@ class DualAgent:
         console: Console | None = None,
         auto_approve: bool = False,
         approval_callback: Callable[[Plan], str | Plan] | None = None,
+        async_approval_callback: Callable[[Plan], Awaitable[str | Plan]] | None = None,
         review_choice_callback: Callable[[ReviewVerdict], str] | None = None,
         enable_review: bool = True,
     ) -> None:
@@ -239,6 +240,7 @@ class DualAgent:
         self.checkpoint_manager = checkpoint_manager
         self.auto_approve = auto_approve
         self.approval_callback = approval_callback
+        self.async_approval_callback = async_approval_callback
         self.review_choice_callback = review_choice_callback
         self.enable_review = enable_review
 
@@ -572,7 +574,16 @@ class DualAgent:
         )
 
         # 2. Interactive Checklist & User Approval
-        decision, approved_plan = self.request_plan_approval(plan)
+        if self.async_approval_callback is not None:
+            cb_res = await self.async_approval_callback(plan)
+            if isinstance(cb_res, Plan):
+                decision, approved_plan = "y", cb_res
+            else:
+                norm = str(cb_res).strip().lower()
+                decision = "y" if norm in ("y", "yes", "approve", "allow", "") else "n"
+                approved_plan = plan
+        else:
+            decision, approved_plan = self.request_plan_approval(plan)
         if decision != "y":
             reject_msg = "Plan rejected by user."
             await self.event_bus.emit(AgentHaltEvent(reason=reject_msg, total_steps=0))
